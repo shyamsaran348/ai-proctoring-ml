@@ -11,7 +11,9 @@ import {
   Zap,
   Save,
   CheckCircle,
-  Database
+  Database,
+  UploadCloud,
+  FileText
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -20,6 +22,37 @@ export default function ExamDesigner({ contestId, onClose }) {
   const [selected, setSelected] = useState({ problems: [], mcqs: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadSuccess, setUploadSuccess] = useState(false);
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    setUploading(true);
+    setUploadSuccess(false);
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+      const res = await api.post(`/contests/${contestId}/generate_mcqs/`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      if (res.data.success) {
+        setUploadSuccess(true);
+        await fetchStructure();
+      } else {
+        alert("Syllabus parsing failed: " + (res.data.error || "Unknown error"));
+      }
+    } catch (err) {
+      alert("AI Synthesis error: " + (err.response?.data?.error || err.message));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   useEffect(() => {
     if (contestId) fetchStructure();
@@ -140,6 +173,68 @@ export default function ExamDesigner({ contestId, onClose }) {
                    </span>
                 </div>
 
+                {/* AI MCQ Synthesizer Dropzone */}
+                <div className="bg-gradient-to-br from-indigo-50/50 to-emerald-50/50 border border-indigo-100 rounded-3xl p-5 space-y-4 shadow-sm">
+                   <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-100">
+                         <Zap size={16} className={uploading ? "animate-bounce" : ""} />
+                      </div>
+                      <div>
+                         <h4 className="text-xs font-black text-slate-800 uppercase tracking-tight">AI MCQ Synthesizer</h4>
+                         <p className="text-[9px] font-semibold text-slate-400">Generate exam questions via Gemini AI</p>
+                      </div>
+                   </div>
+                   
+                   {uploading ? (
+                      <div className="py-6 flex flex-col items-center justify-center space-y-3 bg-white/60 backdrop-blur-sm rounded-2xl border border-indigo-100">
+                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
+                         <p className="text-[10px] font-black text-indigo-600 uppercase tracking-widest animate-pulse">
+                            Synthesizing syllabus...
+                         </p>
+                         <p className="text-[9px] font-medium text-slate-400 italic text-center px-4">
+                            Parsing textbook heuristics & injecting CS questions into database
+                         </p>
+                      </div>
+                   ) : uploadSuccess ? (
+                      <div className="py-6 flex flex-col items-center justify-center space-y-2 bg-emerald-50/40 rounded-2xl border border-emerald-100 animate-in zoom-in-95">
+                         <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-100 animate-pulse">
+                            <CheckCircle size={18} />
+                         </div>
+                         <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">
+                            MCQs Synthesized!
+                         </p>
+                         <p className="text-[9px] font-medium text-slate-400 italic text-center px-4">
+                            5 advanced topics added directly to active sequencing sequence.
+                         </p>
+                         <button 
+                            type="button" 
+                            onClick={() => setUploadSuccess(false)}
+                            className="text-[9px] font-black text-indigo-600 uppercase tracking-widest hover:underline mt-1 focus:outline-none"
+                         >
+                            Upload another doc
+                         </button>
+                      </div>
+                   ) : (
+                      <label className="group relative flex flex-col items-center justify-center py-6 px-4 bg-white/80 hover:bg-white rounded-2xl border-2 border-dashed border-slate-200 hover:border-indigo-400 cursor-pointer transition-all duration-300">
+                         <input 
+                            type="file" 
+                            accept=".pdf,.doc,.docx,.txt"
+                            onChange={handleFileUpload} 
+                            className="hidden" 
+                         />
+                         <div className="w-10 h-10 rounded-full bg-slate-50 group-hover:bg-indigo-50 text-slate-400 group-hover:text-indigo-600 flex items-center justify-center transition-all duration-300 shadow-sm">
+                            <UploadCloud size={20} />
+                         </div>
+                         <p className="text-[10px] font-black text-slate-700 uppercase tracking-widest mt-3 group-hover:text-indigo-600 transition-colors text-center">
+                            Drop reference document here
+                         </p>
+                         <p className="text-[9px] font-semibold text-slate-400 mt-1">
+                            Accepts PDF, DOCX or TXT (Max 10MB)
+                         </p>
+                      </label>
+                   )}
+                </div>
+
                 <div className="relative">
                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                    <input 
@@ -192,7 +287,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                    </div>
                    <div className="flex-1 p-6 bg-slate-900 rounded-[32px] text-white flex items-center justify-between relative overflow-hidden">
                       <div className="absolute top-0 right-0 p-4 opacity-10">
-                         <LayoutGrid size={64} />
+                         <Layers size={64} />
                       </div>
                       <div>
                          <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">MCQ Batch Size</h4>

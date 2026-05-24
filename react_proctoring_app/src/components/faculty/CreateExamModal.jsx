@@ -25,6 +25,12 @@ export default function CreateExamModal({ onClose, onCreated }) {
     fetchProblemsAndStudents();
   }, []);
 
+  useEffect(() => {
+    if (contestType === 'mcq') {
+      setSelectedProblemIds([]);
+    }
+  }, [contestType]);
+
   const fetchProblemsAndStudents = async () => {
     try {
       setIsLoading(true);
@@ -78,8 +84,10 @@ export default function CreateExamModal({ onClose, onCreated }) {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!title) return setError("Title is required.");
-    if (selectedProblemIds.length < 1) return setError("Select at least 1 coding question (Maximum 3).");
-    if (selectedProblemIds.length > 3) return setError("Select at maximum 3 coding questions.");
+    if (contestType !== 'mcq') {
+       if (selectedProblemIds.length < 1) return setError("Select at least 1 coding question (Maximum 3) to deploy standard compilers.");
+       if (selectedProblemIds.length > 3) return setError("Select at maximum 3 coding questions.");
+    }
 
     setIsSaving(true);
     setError(null);
@@ -214,47 +222,51 @@ export default function CreateExamModal({ onClose, onCreated }) {
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none font-bold text-indigo-600"
                   >
                     <option value="coding">Coding Protocol Only</option>
+                    <option value="mcq">Multiple Choice Quiz Only</option>
+                    <option value="hybrid">Hybrid (Coding + MCQ)</option>
                   </select>
                 </div>
               </div>
 
               {/* 1 to 3 Problems Checklist */}
-              <div className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
-                    Select Coding Problems (Min 1, Max 3)
-                  </label>
-                  <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-                    {selectedProblemIds.length} of 3 Selected
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[220px] overflow-y-auto pr-2 custom-scrollbar">
-                  {problems.map(prob => {
-                    const isSelected = selectedProblemIds.includes(prob.id);
-                    return (
-                      <div
-                        key={prob.id}
-                        onClick={() => handleToggleProblem(prob.id)}
-                        className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between cursor-pointer ${
-                          isSelected
-                            ? 'border-indigo-500 bg-indigo-50/20 shadow-md shadow-indigo-100/50'
-                            : 'border-slate-200 bg-white hover:border-indigo-200'
-                        }`}
-                      >
-                        <div>
-                          <p className="text-xs font-black text-slate-800 uppercase tracking-tight">{prob.title}</p>
-                          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-0.5">{prob.difficulty} • {prob.points || 100} pts</p>
+              {contestType !== 'mcq' && (
+                <div className="space-y-4 animate-in fade-in duration-300">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
+                      Select Coding Problems (Min 1, Max 3)
+                    </label>
+                    <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                      {selectedProblemIds.length} of 3 Selected
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[220px] overflow-y-auto pr-2 custom-scrollbar">
+                    {problems.map(prob => {
+                      const isSelected = selectedProblemIds.includes(prob.id);
+                      return (
+                        <div
+                          key={prob.id}
+                          onClick={() => handleToggleProblem(prob.id)}
+                          className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between cursor-pointer ${
+                            isSelected
+                              ? 'border-indigo-500 bg-indigo-50/20 shadow-md shadow-indigo-100/50'
+                              : 'border-slate-200 bg-white hover:border-indigo-200'
+                          }`}
+                        >
+                          <div>
+                            <p className="text-xs font-black text-slate-800 uppercase tracking-tight">{prob.title}</p>
+                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-0.5">{prob.difficulty} • {prob.points || 100} pts</p>
+                          </div>
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center border transition-all ${
+                            isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300'
+                          }`}>
+                            {isSelected && <Check size={14} />}
+                          </div>
                         </div>
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center border transition-all ${
-                          isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300'
-                        }`}>
-                          {isSelected && <Check size={14} />}
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Candidates (Students) Selection */}
               <div className="space-y-4">
