@@ -180,23 +180,35 @@ def solve(*args):
         return language_codes
 
 
+class MCQQuestionClientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MCQQuestion
+        fields = ['id', 'contest', 'question_text', 'options', 'marks', 'order']
+
 class ExamSessionSerializer(serializers.ModelSerializer):
     problem = ProblemSerializer(read_only=True)
     problem_id = serializers.IntegerField(write_only=True)
     contest_id = serializers.IntegerField(source='contest.id', read_only=True, required=False)
     problems = serializers.SerializerMethodField(read_only=True)
+    contest_type = serializers.CharField(source='contest.contest_type', read_only=True, default='coding')
+    mcqs = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = ExamSession
         fields = [
             'id', 'session_id', 'problem', 'problem_id', 'contest_id', 'problems', 'start_time', 'end_time',
-            'time_remaining', 'status', 'is_submitted'
+            'time_remaining', 'status', 'is_submitted', 'contest_type', 'mcqs'
         ]
         read_only_fields = ['id', 'session_id', 'start_time', 'end_time', 'status', 'is_submitted']
 
     def get_problems(self, obj):
         if obj.contest:
             return [{'id': p.id, 'title': p.title} for p in obj.contest.problems.all()]
+        return []
+
+    def get_mcqs(self, obj):
+        if obj.contest and obj.contest.contest_type in ['mcq', 'hybrid']:
+            return MCQQuestionClientSerializer(obj.contest.mcqs.all().order_by('order'), many=True).data
         return []
 
 

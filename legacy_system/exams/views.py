@@ -988,13 +988,20 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         else:
             return Response({'error': 'Session not found or inactive'}, status=404)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=['post', 'get'])
     def submit_mcqs(self, request, session_id=None):
         """
         Handle MCQ submissions. 
-        Payload: { "responses": [{"question_id": 1, "selected": 0}, ...] }
+        - GET: Returns the student's current selected choices for this session.
+        - POST: Saves student choices and returns updated scoring.
         """
         session = self.get_object()
+        
+        if request.method == 'GET':
+            submissions = session.mcq_submissions.all()
+            data = [{'question_id': sub.question_id, 'selected_option': sub.selected_option} for sub in submissions]
+            return Response(data)
+            
         responses = request.data.get('responses', [])
         
         from .models import MCQQuestion, MCQSubmission

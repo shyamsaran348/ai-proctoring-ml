@@ -7,6 +7,7 @@ import ExamAIBriefing from '../../components/exam/ExamAIBriefing';
 import SafeZoneHud from '../../components/exam/SafeZoneHud';
 import CodeEditor from '../../components/exam/CodeEditor';
 import EssayWorkspace from '../../components/exam/EssayWorkspace';
+import QuizWorkspace from '../../components/exam/QuizWorkspace';
 import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen } from 'lucide-react';
 
 export default function ExamArena() {
@@ -111,6 +112,10 @@ export default function ExamArena() {
         const res = await api.get(`/sessions/${sessionId}/`);
         setSessionData(res.data);
         setTimeLeft(res.data.time_remaining || 3600);
+        
+        if (res.data.contest_type === 'mcq') {
+          setActiveWorkspaceTab('quiz');
+        }
         
         // Load the problems list
         if (res.data.problems && res.data.problems.length > 0) {
@@ -470,37 +475,55 @@ export default function ExamArena() {
              </div>
           </div>
 
-          {/* Right Panel: The Code Arena / Subjective Grader Workspace */}
+          {/* Right Panel: The Code Arena / Subjective Grader Workspace / MCQ Quiz Workspace */}
           <div className="flex-1 p-6 flex flex-col min-h-0">
-             {/* Workspace tab selector */}
-             <div className="flex bg-slate-200/60 p-1 rounded-2xl self-start mb-4 border border-slate-300/30 gap-1 shrink-0">
-                <button 
-                   onClick={() => setActiveWorkspaceTab('code')}
-                   className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                      activeWorkspaceTab === 'code' 
-                      ? 'bg-slate-900 text-white shadow-md' 
-                      : 'text-slate-600 hover:text-slate-900'
-                   }`}
-                >
-                   Coding Workspace
-                </button>
-                <button 
-                   onClick={() => setActiveWorkspaceTab('essay')}
-                   className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                      activeWorkspaceTab === 'essay' 
-                      ? 'bg-slate-900 text-white shadow-md' 
-                      : 'text-slate-600 hover:text-slate-900'
-                   }`}
-                >
-                   Subjective Upload & AI Rubric
-                </button>
-             </div>
+             {/* Workspace tab selector (only visible for non-MCQ only contests) */}
+             {sessionData?.contest_type !== 'mcq' && (
+                <div className="flex bg-slate-200/60 p-1 rounded-2xl self-start mb-4 border border-slate-300/30 gap-1 shrink-0">
+                   <button 
+                      onClick={() => setActiveWorkspaceTab('code')}
+                      className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                         activeWorkspaceTab === 'code' 
+                         ? 'bg-slate-900 text-white shadow-md' 
+                         : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                   >
+                      Coding Workspace
+                   </button>
+                   {sessionData?.contest_type === 'hybrid' && (
+                      <button 
+                         onClick={() => setActiveWorkspaceTab('quiz')}
+                         className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                            activeWorkspaceTab === 'quiz' 
+                            ? 'bg-slate-900 text-white shadow-md' 
+                            : 'text-slate-600 hover:text-slate-900'
+                         }`}
+                      >
+                         Multiple Choice Quiz
+                      </button>
+                   )}
+                   <button 
+                      onClick={() => setActiveWorkspaceTab('essay')}
+                      className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                         activeWorkspaceTab === 'essay' 
+                         ? 'bg-slate-900 text-white shadow-md' 
+                         : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                   >
+                      Subjective Upload & AI Rubric
+                   </button>
+                </div>
+             )}
 
              <div className="flex-1 min-h-0">
-                {activeWorkspaceTab === 'code' ? (
+                {activeWorkspaceTab === 'code' && (
                    <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
-                ) : (
+                )}
+                {activeWorkspaceTab === 'essay' && (
                    <EssayWorkspace sessionId={sessionId} problemId={activeProblemId} />
+                )}
+                {activeWorkspaceTab === 'quiz' && (
+                   <QuizWorkspace sessionId={sessionId} mcqs={sessionData?.mcqs || []} />
                 )}
              </div>
           </div>
