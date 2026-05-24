@@ -14,24 +14,54 @@ import {
   Cpu,
   AlertOctagon,
   Eye,
-  Crosshair
+  Crosshair,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Code,
+  Copy,
+  Check
 } from 'lucide-react';
 import api from '../../services/api';
 
 export default function SessionDeepDive({ sessionId, onClose }) {
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('overwatch'); // overwatch, submissions
+  const [submissions, setSubmissions] = useState([]);
+  const [isSubmissionsLoading, setIsSubmissionsLoading] = useState(false);
+  const [selectedSubmission, setSelectedSubmission] = useState(null);
 
   useEffect(() => {
-    if (sessionId) fetchHistory();
-  }, [sessionId]);
+    if (sessionId) {
+      fetchHistory();
+      if (activeTab === 'submissions') {
+        fetchSubmissions();
+      }
+    }
+  }, [sessionId, activeTab]);
 
   const sendCommand = async (command) => {
     try {
-      await api.post(`/sessions/${sessionId}/update_command/`, { command });
+      await api.post(`/sessions/${sessionId}/send_command/`, { command });
       alert(`Success: ${command} signal broadcasted to Sentinel node.`);
     } catch (err) {
       alert("Command broadcast failure - Check proctoring node connectivity.");
+    }
+  };
+
+  const fetchSubmissions = async () => {
+    try {
+      setIsSubmissionsLoading(true);
+      const res = await api.get(`/sessions/${sessionId}/submissions/`);
+      setSubmissions(res.data);
+      if (res.data.length > 0 && !selectedSubmission) {
+        setSelectedSubmission(res.data[0]);
+      }
+    } catch (err) {
+      console.error("Failed to fetch student submissions.");
+    } finally {
+      setIsSubmissionsLoading(false);
     }
   };
 
@@ -82,159 +112,370 @@ export default function SessionDeepDive({ sessionId, onClose }) {
              </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-slate-50">
-             {isLoading ? (
-                <div className="h-full flex items-center justify-center flex-col text-slate-400 uppercase font-black tracking-widest">
-                   <Activity size={48} className="mb-4 animate-spin text-indigo-500" />
-                   Decoding Black Box Data...
-                </div>
-             ) : (
-                <div className="space-y-8">
-                   {/* Summary Grid */}
-                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
-                         <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
-                            <User size={12} /> Target Student
-                         </h4>
-                         <p className="text-lg font-black text-slate-900 truncate">{data.student_id}</p>
-                      </div>
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
-                         <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
-                            <Activity size={12} /> Current Risk
-                         </h4>
-                         <p className="text-2xl font-black text-rose-600">
-                            { (data.history[0]?.risk_score * 100).toFixed(0) }%
-                         </p>
-                      </div>
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
-                         <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
-                            <MapPin size={12} /> Sector Node
-                         </h4>
-                         <p className="text-lg font-black text-slate-900 uppercase">A1-Global</p>
-                      </div>
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col bg-slate-900 text-white">
-                         <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2 flex items-center gap-2">
-                            <Crosshair size={12} /> Violation Count
-                         </h4>
-                         <p className="text-2xl font-black text-indigo-400">
-                            { data.history.filter(h => h.violation).length }
-                         </p>
-                      </div>
-                   </div>
+          {/* Premium Navigation Tabs */}
+          <div className="bg-slate-900 border-t border-slate-800/80 px-8 py-1 shrink-0 flex items-center gap-6 z-10">
+             <button 
+                onClick={() => setActiveTab('overwatch')}
+                className={`py-3.5 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${
+                   activeTab === 'overwatch' 
+                   ? 'border-indigo-400 text-indigo-400 font-extrabold shadow-[0_4px_12px_-4px_rgba(129,140,248,0.5)]' 
+                   : 'border-transparent text-slate-400 hover:text-white'
+                }`}
+             >
+                AI Proctoring Overwatch
+             </button>
+             <button 
+                onClick={() => setActiveTab('submissions')}
+                className={`py-3.5 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${
+                   activeTab === 'submissions' 
+                   ? 'border-indigo-400 text-indigo-400 font-extrabold shadow-[0_4px_12px_-4px_rgba(129,140,248,0.5)]' 
+                   : 'border-transparent text-slate-400 hover:text-white'
+                }`}
+             >
+                Student Code Submissions
+             </button>
+          </div>
 
-                   {/* Main Investigation Panel */}
-                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                      {/* Left: Artifact Timeline */}
-                      <div className="lg:col-span-2 flex flex-col gap-6">
-                         <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col flex-1">
-                            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
-                               <FileText size={16} className="text-indigo-600" /> Evidence Timeline
-                            </h3>
-                            
-                            <div className="space-y-4">
-                               {data.history.map((event, idx) => (
-                                  <div key={idx} className={`p-5 rounded-2xl border transition-all ${
-                                     event.violation ? 'bg-red-50/30 border-red-100' : 'bg-slate-50/50 border-slate-100'
-                                  }`}>
-                                     <div className="flex justify-between items-start mb-3">
-                                        <div className="flex items-center gap-3">
-                                           <div className={`p-2 rounded-lg ${event.violation ? 'bg-red-500 text-white shadow-lg shadow-red-100' : 'bg-slate-200 text-slate-400'}`}>
-                                              {event.violation ? <AlertOctagon size={16} /> : <Clock size={16} />}
-                                           </div>
-                                           <div>
-                                              <p className={`text-xs font-black uppercase tracking-tight ${event.violation ? 'text-red-700' : 'text-slate-700'}`}>
-                                                 {event.violation ? event.violation.replace(/_/g, ' ') : 'Stability Pulse Established'}
-                                              </p>
-                                              <p className="text-[10px] font-mono font-bold text-slate-400 mt-0.5">{new Date(event.timestamp).toLocaleTimeString()}</p>
-                                           </div>
+          <div className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-slate-50 flex flex-col min-h-0">
+             {activeTab === 'submissions' ? (
+                isSubmissionsLoading ? (
+                   <div className="h-full flex items-center justify-center flex-col text-slate-400 uppercase font-black tracking-widest flex-1">
+                      <Activity size={48} className="mb-4 animate-spin text-indigo-500" />
+                      Reconstructing Student Sandboxed Actions...
+                   </div>
+                ) : submissions.length === 0 ? (
+                   <div className="h-full flex items-center justify-center flex-col text-slate-400 py-16 flex-1">
+                      <Code size={48} className="mb-4 opacity-30 text-indigo-500 animate-pulse" />
+                      <p className="text-xs font-black uppercase tracking-widest text-center">No code submissions logged for this session yet.</p>
+                   </div>
+                ) : (
+                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 h-full min-h-0 flex-1">
+                      {/* Left Column: Submissions Attempts Ledger */}
+                      <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col min-h-0 overflow-y-auto custom-scrollbar max-h-[580px]">
+                         <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">
+                            Submission Attempts ({submissions.length})
+                         </h3>
+                         <div className="space-y-3">
+                            {submissions.map((sub, idx) => {
+                               const isSelected = selectedSubmission?.id === sub.id;
+                               const isPassed = sub.status === 'accepted';
+                               return (
+                                  <div 
+                                     key={sub.id}
+                                     onClick={() => setSelectedSubmission(sub)}
+                                     className={`p-4 rounded-2xl border cursor-pointer transition-all duration-300 group hover:scale-[1.02] ${
+                                        isSelected 
+                                        ? 'bg-slate-900 border-slate-900 text-white shadow-xl shadow-slate-200' 
+                                        : 'bg-slate-50 hover:bg-slate-100/70 border-slate-100 text-slate-700'
+                                     }`}
+                                  >
+                                     <div className="flex justify-between items-start mb-2">
+                                        <div className="flex items-center gap-2">
+                                           {isPassed ? (
+                                              <CheckCircle2 size={16} className={isSelected ? 'text-indigo-400' : 'text-emerald-500'} />
+                                           ) : (
+                                              <XCircle size={16} className={isSelected ? 'text-rose-400' : 'text-rose-500'} />
+                                           )}
+                                           <span className={`text-[10px] font-black uppercase tracking-wider ${isSelected ? 'text-indigo-400 font-extrabold' : 'text-slate-500'}`}>
+                                              Attempt #{submissions.length - idx}
+                                           </span>
                                         </div>
-                                        <div className="text-right">
-                                           <p className={`text-sm font-black ${event.risk_score > 0.7 ? 'text-red-600' : 'text-slate-400'}`}>
-                                              { (event.risk_score * 100).toFixed(0) }%
-                                           </p>
-                                           <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mt-0.5">Fusion Risk</p>
-                                        </div>
+                                        <span className="text-[9px] font-mono opacity-60 font-bold">
+                                           {new Date(sub.submitted_at).toLocaleTimeString()}
+                                        </span>
                                      </div>
-
-                                     {event.meta_data && (
-                                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-4">
-                                           {Object.entries(event.meta_data).map(([key, val]) => (
-                                              <div key={key} className="bg-white/60 p-2 rounded-xl border border-slate-100/50">
-                                                 <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest truncate">{key.replace('uc', 'UC')}</p>
-                                                 <p className="text-[10px] font-black text-slate-800">{typeof val === 'number' ? val.toFixed(3) : val}</p>
-                                              </div>
-                                           ))}
-                                        </div>
-                                     )}
+                                     
+                                     <div className="flex justify-between items-end mt-4">
+                                        <span className={`text-[9px] font-mono font-black uppercase px-2 py-0.5 rounded ${
+                                           isSelected ? 'bg-slate-800 text-indigo-300' : 'bg-slate-200/50 text-slate-600'
+                                        }`}>
+                                           {sub.language}
+                                        </span>
+                                        <span className={`text-xs font-black ${isPassed ? (isSelected ? 'text-emerald-300' : 'text-emerald-600') : (isSelected ? 'text-rose-300' : 'text-rose-600')}`}>
+                                           {sub.score} / {sub.max_score} pts
+                                        </span>
+                                     </div>
                                   </div>
-                               ))}
-                            </div>
+                               );
+                            })}
                          </div>
                       </div>
 
-                      {/* Right: Technical Stack & Snapshots */}
-                      <div className="flex flex-col gap-6">
-                         <div className="bg-slate-900 rounded-[32px] p-6 text-white border border-slate-800 shadow-xl overflow-hidden relative">
-                            <div className="absolute top-0 right-0 p-4 opacity-5 translate-x-4">
-                               <Cpu size={120} />
-                            </div>
-                            
-                            <h3 className="text-xs font-black text-indigo-400 uppercase tracking-widest mb-6 flex items-center gap-2">
-                               <Cpu size={16} /> Technical Stack Metrics
-                            </h3>
-                            
+                      {/* Right Column: Submission Deep Grader */}
+                      <div className="lg:col-span-2 flex flex-col gap-6 min-h-0 overflow-y-auto custom-scrollbar max-h-[580px]">
+                         {selectedSubmission ? (
                             <div className="space-y-6">
-                               <div className="space-y-2">
-                                  <div className="flex justify-between items-end">
-                                     <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Acoustic Guard (UC6)</span>
-                                     <span className="text-xs font-black text-indigo-400">
-                                        { (data.history[0]?.meta_data?.uc6_audio * 100 || 0).toFixed(0) }% Anomaly
-                                     </span>
+                               {/* Grading Verdict Banner */}
+                               <div className={`p-6 rounded-[32px] border ${
+                                  selectedSubmission.status === 'accepted' 
+                                  ? 'bg-emerald-50/50 border-emerald-100 text-emerald-800' 
+                                  : 'bg-rose-50/50 border-rose-100 text-rose-800'
+                               }`}>
+                                  <div className="flex justify-between items-start">
+                                     <div>
+                                        <h4 className="text-[10px] font-black uppercase tracking-widest opacity-60 mb-1">Grading Ledger Verdict</h4>
+                                        <p className="text-lg font-black uppercase tracking-tight">
+                                           {selectedSubmission.status.replace(/_/g, ' ')}
+                                        </p>
+                                     </div>
+                                     <div className="text-right">
+                                        <p className="text-2xl font-black">{selectedSubmission.score} / {selectedSubmission.max_score} pts</p>
+                                        <p className="text-[8px] font-black uppercase tracking-widest opacity-60 mt-0.5">Calculated Score</p>
+                                     </div>
                                   </div>
-                                  <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                     <div className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.5)]" style={{ width: `${data.history[0]?.meta_data?.uc6_audio * 100 || 0}%` }}></div>
-                                  </div>
+                                  {selectedSubmission.error_message && (
+                                     <div className="mt-4 p-4 bg-rose-950 text-rose-200 rounded-2xl font-mono text-[10px] overflow-x-auto leading-relaxed border border-rose-900 shadow-inner">
+                                        {selectedSubmission.error_message}
+                                     </div>
+                                  )}
                                </div>
-                               <div className="space-y-2">
-                                  <div className="flex justify-between items-end">
-                                     <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Ocular Focus (GAM/UC4)</span>
-                                     <span className="text-xs font-black text-emerald-400">
-                                        { (data.history[0]?.meta_data?.gam_gaze * 100 || 0).toFixed(0) }% Shift
-                                     </span>
-                                  </div>
-                                  <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                     <div className="h-full bg-emerald-500" style={{ width: `${data.history[0]?.meta_data?.gam_gaze * 100 || 0}%` }}></div>
-                                  </div>
-                               </div>
-                               <div className="space-y-2">
-                                  <div className="flex justify-between items-end">
-                                     <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Presence Integrity (UC3)</span>
-                                     <span className="text-xs font-black text-rose-400">
-                                        { (data.history[0]?.meta_data?.uc3_presence * 100 || 0).toFixed(0) }%
-                                     </span>
-                                  </div>
-                                  <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                     <div className="h-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]" style={{ width: `${data.history[0]?.meta_data?.uc3_presence * 100 || 0}%` }}></div>
-                                  </div>
-                               </div>
-                            </div>
-                         </div>
 
-                         <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col">
-                            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between">
-                               Captured Evidence (Artifacts)
-                               <span className="bg-slate-100 p-1 px-2 rounded-lg text-slate-600">0</span>
-                            </h3>
+                               {/* Code Canvas */}
+                               <div className="bg-slate-900 rounded-[32px] p-6 text-white border border-slate-800 shadow-xl flex flex-col">
+                                  <div className="flex justify-between items-center mb-4">
+                                     <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest flex items-center gap-2">
+                                        <Code size={14} /> Submission Source Canvas
+                                     </h4>
+                                     <button 
+                                        onClick={() => {
+                                           navigator.clipboard.writeText(selectedSubmission.code);
+                                           alert("Source code successfully copied to ledger clipboard.");
+                                        }}
+                                        className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl transition-all border border-white/10 text-[9px] font-black uppercase tracking-widest flex items-center gap-1.5 active:scale-95"
+                                     >
+                                        <Copy size={12} /> Copy Code
+                                     </button>
+                                  </div>
+                                  <pre className="p-5 bg-slate-950/80 rounded-2xl font-mono text-[11px] overflow-x-auto border border-slate-800/50 leading-relaxed text-slate-300 max-h-72 overflow-y-auto custom-scrollbar">
+                                     <code>{selectedSubmission.code}</code>
+                                  </pre>
+                               </div>
 
-                            <div className="bg-slate-100 rounded-2xl aspect-[4/3] flex flex-col items-center justify-center text-slate-400">
-                               <Camera size={32} className="mb-2 opacity-40 shrink-0" />
-                               <p className="text-[10px] font-black uppercase tracking-widest">No Visual Evidence Found</p>
-                            </div>
-                         </div>
-                      </div>
-                   </div>
-                </div>
-             )}
+                               {/* Test case analysis */}
+                               <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col">
+                                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                     <Crosshair size={14} className="text-indigo-500" /> Granular Test Grader Ledger
+                                  </h4>
+                                  
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                     {selectedSubmission.test_results?.map((tr, idx) => {
+                                        const isPrivate = tr.test_case_name.toLowerCase().includes('private') || tr.test_case_name.toLowerCase().includes('stress');
+                                        return (
+                                           <div 
+                                              key={tr.id}
+                                              className={`p-4 rounded-2xl border transition-all duration-300 ${
+                                                 tr.is_passed 
+                                                 ? 'bg-emerald-50/20 border-emerald-100/50' 
+                                                 : 'bg-rose-50/20 border-rose-100/50'
+                                              }`}
+                                           >
+                                              <div className="flex justify-between items-start mb-3">
+                                                 <div className="flex items-center gap-2">
+                                                    {tr.is_passed ? (
+                                                       <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
+                                                    ) : (
+                                                       <XCircle size={14} className="text-rose-500 shrink-0" />
+                                                    )}
+                                                    <span className="text-[10px] font-black uppercase text-slate-800 tracking-tight truncate max-w-[120px]">{tr.test_case_name}</span>
+                                                 </div>
+                                                 <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded shrink-0 ${
+                                                    isPrivate ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
+                                                 }`}>
+                                                    {isPrivate ? 'Hidden Private' : 'Open Sample'}
+                                                 </span>
+                                              </div>
+
+                                              <div className="mt-2 space-y-1.5 text-[9px] font-mono text-slate-600 bg-white/60 p-3 rounded-xl border border-slate-100/30">
+                                                 {tr.input_data && (
+                                                    <p className="truncate"><span className="font-black text-slate-400 uppercase tracking-wider text-[8px] mr-1">Input:</span> {tr.input_data}</p>
+                                                 )}
+                                                 {tr.expected_output && (
+                                                    <p className="truncate"><span className="font-black text-slate-400 uppercase tracking-wider text-[8px] mr-1">Expected:</span> {tr.expected_output}</p>
+                                                 )}
+                                                 <p className="truncate"><span className="font-black text-slate-400 uppercase tracking-wider text-[8px] mr-1">Actual:</span> {tr.actual_output || 'null'}</p>
+                                                 {tr.error_message && (
+                                                    <p className="text-rose-600 font-bold overflow-x-auto mt-1 leading-normal border-t border-rose-100/30 pt-1">{tr.error_message}</p>
+                                                 )}
+                                              </div>
+                                           </div>
+                                        );
+                                     })}
+                                  </div>
+                                </div>
+                             </div>
+                          ) : (
+                             <div className="h-full flex items-center justify-center flex-col text-slate-400 py-16 flex-1">
+                                <Code size={48} className="mb-4 opacity-30 text-indigo-500" />
+                                <p className="text-xs font-black uppercase tracking-widest">Select an attempt to inspect details</p>
+                             </div>
+                          )}
+                       </div>
+                    </div>
+                 )
+              ) : (
+                 isLoading ? (
+                    <div className="h-full flex items-center justify-center flex-col text-slate-400 uppercase font-black tracking-widest flex-1">
+                       <Activity size={48} className="mb-4 animate-spin text-indigo-500" />
+                       Decoding Black Box Data...
+                    </div>
+                 ) : (
+                    <div className="space-y-8 flex-1">
+                       {/* Summary Grid */}
+                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                          <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
+                             <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
+                                <User size={12} /> Target Student
+                             </h4>
+                             <p className="text-lg font-black text-slate-900 truncate">{data.student_id}</p>
+                          </div>
+                          <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
+                             <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
+                                <Activity size={12} /> Current Risk
+                             </h4>
+                             <p className="text-2xl font-black text-rose-600">
+                                { (data.history[0]?.risk_score * 100 || 0).toFixed(0) }%
+                             </p>
+                          </div>
+                          <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
+                             <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
+                                <MapPin size={12} /> Sector Node
+                             </h4>
+                             <p className="text-lg font-black text-slate-900 uppercase">A1-Global</p>
+                          </div>
+                          <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col bg-slate-900 text-white">
+                             <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2 flex items-center gap-2">
+                                <Crosshair size={12} /> Violation Count
+                             </h4>
+                             <p className="text-2xl font-black text-indigo-400">
+                                { data.history.filter(h => h.violation).length }
+                             </p>
+                          </div>
+                       </div>
+
+                       {/* Main Investigation Panel */}
+                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                          {/* Left: Artifact Timeline */}
+                          <div className="lg:col-span-2 flex flex-col gap-6">
+                             <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col flex-1">
+                                <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                   <FileText size={16} className="text-indigo-600" /> Evidence Timeline
+                                </h3>
+                                
+                                <div className="space-y-4 max-h-[480px] overflow-y-auto custom-scrollbar pr-2">
+                                   {data.history.map((event, idx) => (
+                                      <div key={idx} className={`p-5 rounded-2xl border transition-all ${
+                                         event.violation ? 'bg-red-50/30 border-red-100' : 'bg-slate-50/50 border-slate-100'
+                                      }`}>
+                                         <div className="flex justify-between items-start mb-3">
+                                            <div className="flex items-center gap-3">
+                                               <div className={`p-2 rounded-lg ${event.violation ? 'bg-red-500 text-white shadow-lg shadow-red-100' : 'bg-slate-200 text-slate-400'}`}>
+                                                  {event.violation ? <AlertOctagon size={16} /> : <Clock size={16} />}
+                                               </div>
+                                               <div>
+                                                  <p className={`text-xs font-black uppercase tracking-tight ${event.violation ? 'text-red-700 font-extrabold' : 'text-slate-700'}`}>
+                                                     {event.violation ? event.violation.replace(/_/g, ' ') : 'Stability Pulse Established'}
+                                                  </p>
+                                                  <p className="text-[10px] font-mono font-bold text-slate-400 mt-0.5">{new Date(event.timestamp).toLocaleTimeString()}</p>
+                                               </div>
+                                            </div>
+                                            <div className="text-right">
+                                               <p className={`text-sm font-black ${event.risk_score > 0.7 ? 'text-red-600' : 'text-slate-400'}`}>
+                                                  { (event.risk_score * 100).toFixed(0) }%
+                                               </p>
+                                               <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mt-0.5">Fusion Risk</p>
+                                            </div>
+                                         </div>
+
+                                         {event.meta_data && (
+                                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-4">
+                                               {Object.entries(event.meta_data).map(([key, val]) => (
+                                                  <div key={key} className="bg-white/60 p-2 rounded-xl border border-slate-100/50">
+                                                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest truncate">{key.replace('uc', 'UC')}</p>
+                                                     <p className="text-[10px] font-black text-slate-800">{typeof val === 'number' ? val.toFixed(3) : val}</p>
+                                                  </div>
+                                               ))}
+                                            </div>
+                                         )}
+                                      </div>
+                                   ))}
+                                </div>
+                             </div>
+                          </div>
+
+                          {/* Right: Technical Stack & Snapshots */}
+                          <div className="flex flex-col gap-6">
+                             <div className="bg-slate-900 rounded-[32px] p-6 text-white border border-slate-800 shadow-xl overflow-hidden relative">
+                                <div className="absolute top-0 right-0 p-4 opacity-5 translate-x-4">
+                                   <Cpu size={120} />
+                                </div>
+                                
+                                <h3 className="text-xs font-black text-indigo-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                   <Cpu size={16} /> Technical Stack Metrics
+                                </h3>
+                                
+                                <div className="space-y-6">
+                                   <div className="space-y-2">
+                                      <div className="flex justify-between items-end">
+                                         <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Acoustic Guard (UC6)</span>
+                                         <span className="text-xs font-black text-indigo-400">
+                                            { (data.history[0]?.meta_data?.uc6_audio * 100 || 0).toFixed(0) }% Anomaly
+                                         </span>
+                                      </div>
+                                      <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                                         <div className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.5)]" style={{ width: `${data.history[0]?.meta_data?.uc6_audio * 100 || 0}%` }}></div>
+                                      </div>
+                                   </div>
+                                   <div className="space-y-2">
+                                      <div className="flex justify-between items-end">
+                                         <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Ocular Focus (GAM/UC4)</span>
+                                         <span className="text-xs font-black text-emerald-400">
+                                            { (data.history[0]?.meta_data?.gam_gaze * 100 || 0).toFixed(0) }% Shift
+                                         </span>
+                                      </div>
+                                      <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                                         <div className="h-full bg-emerald-500" style={{ width: `${data.history[0]?.meta_data?.gam_gaze * 100 || 0}%` }}></div>
+                                      </div>
+                                   </div>
+                                   <div className="space-y-2">
+                                      <div className="flex justify-between items-end">
+                                         <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Presence Integrity (UC3)</span>
+                                         <span className="text-xs font-black text-rose-400">
+                                            { (data.history[0]?.meta_data?.uc3_presence * 100 || 0).toFixed(0) }%
+                                         </span>
+                                      </div>
+                                      <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                                         <div className="h-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]" style={{ width: `${data.history[0]?.meta_data?.uc3_presence * 100 || 0}%` }}></div>
+                                      </div>
+                                   </div>
+                                </div>
+                             </div>
+
+                             <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col">
+                                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between">
+                                   Captured Evidence (Artifacts)
+                                   <span className="bg-slate-100 p-1 px-2 rounded-lg text-slate-600">{data.history.filter(h => h.frame_url).length}</span>
+                                </h3>
+
+                                <div className="bg-slate-100 rounded-2xl aspect-[4/3] flex flex-col items-center justify-center text-slate-400 overflow-hidden relative">
+                                   {data.history.find(h => h.frame_url) ? (
+                                      <img 
+                                         src={data.history.find(h => h.frame_url).frame_url} 
+                                         alt="Violation Crop"
+                                         className="w-full h-full object-cover"
+                                      />
+                                   ) : (
+                                      <>
+                                         <Camera size={32} className="mb-2 opacity-40 shrink-0" />
+                                         <p className="text-[10px] font-black uppercase tracking-widest">No Visual Evidence Found</p>
+                                      </>
+                                   )}
+                                </div>
+                             </div>
+                          </div>
+                       </div>
+                    </div>
+                 )
+              )}
           </div>
 
           {/* Footer Action */}

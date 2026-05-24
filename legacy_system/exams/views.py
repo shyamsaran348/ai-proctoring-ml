@@ -1281,45 +1281,66 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         return render(request, 'exams/evidence_report.html', context)
 
     @action(detail=True, methods=['get'])
-
     def session_history(self, request, session_id=None):
+        """
+        Returns the risk trajectory and timeline of proctoring events for this session.
+        Integrates both in-memory live buffer (for active sessions) and persistent database records.
+        """
+        try:
+            session = self.get_object()
+        except Exception:
+            return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        session = self.get_object()
-        records = session.proctoring_records.all().order_by('timestamp')
-        
         history = []
-        for r in records:
-            history.append({
-                "timestamp": r.timestamp.isoformat(),
-                "risk_score": r.risk_score,
-                "violation": r.violation_type,
-                "frame_url": r.frame_path if r.frame_path else None,
-                "meta_data": r.meta_data
-            })
-            
+        
+        # 1. Try to load from live active proctoring instances
+        proctor = PROCTORING_INSTANCES.get(session.session_id)
+        if proctor and hasattr(proctor, 'get_risk_history'):
+            raw_history = proctor.get_risk_history()
+            # Return last 150 points max to keep payloads small
+            for pt in raw_history[-150:]:
+                if isinstance(pt, dict):
+                    history.append(pt)
+                else:
+                    history.append({
+                        "timestamp": timezone.now().isoformat(),
+                        "risk_score": float(pt),
+                        "violation": None,
+                        "frame_url": None,
+                        "meta_data": {}
+                    })
+        
+        # 2. If memory history is empty, fall back to persistent ProctoringRecord models
+        if not history:
+            records = session.proctoring_records.all().order_by('timestamp')
+            for r in records:
+                history.append({
+                    "timestamp": r.timestamp.isoformat(),
+                    "risk_score": r.risk_score,
+                    "violation": r.violation_type,
+                    "frame_url": r.frame_path if r.frame_path else None,
+                    "meta_data": r.meta_data
+                })
+
         return Response({
             "session_id": session.session_id,
-            "student_id": session.student_id,
+            "student_id": session.student.username if session.student else 'Unknown',
             "history": history
         })
 
     @action(detail=True, methods=['get'])
-    def session_history(self, request, session_id=None):
+    def submissions(self, request, session_id=None):
         """
-        Returns the full per-frame risk trajectory for this session.
-        Used by the investigative audit terminal for deep dives.
+        Returns all code submissions for this session with test case grader details.
         """
         try:
-            self.get_object()
+            session = self.get_object()
         except Exception:
             return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
-
-        proctor = PROCTORING_INSTANCES.get(session_id)
-        if proctor and hasattr(proctor, 'get_risk_history'):
-            history = proctor.get_risk_history()
-            # Return last 150 points max to keep payloads small
-            return Response({'history': history[-150:]})
-        return Response({'history': []})
+            
+        submissions = session.submissions.all().order_by('-submitted_at')
+        serializer = SubmissionSerializer(submissions, many=True)
+        return Response(serializer.data)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAdminUser])
     def send_command(self, request, session_id=None):
