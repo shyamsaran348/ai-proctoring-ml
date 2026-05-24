@@ -548,6 +548,29 @@ class ContestViewSet(viewsets.ModelViewSet):
                 
         return Response({'ok': True, 'enrolled_count': enrolled_count})
 
+    @action(detail=True, methods=['get'])
+    def student_session(self, request, pk=None):
+        """Returns the session details (session_id, status) for a student in this contest"""
+        contest = self.get_object()
+        student_id = request.query_params.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        if not student_id:
+            return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
+        if not user:
+            return Response({'error': f'Student "{student_id}" not found'}, status=status.HTTP_404_NOT_FOUND)
+            
+        session = ExamSession.objects.filter(contest=contest, student=user).first()
+        if not session:
+            return Response({'error': 'No session found for this student and contest.'}, status=status.HTTP_404_NOT_FOUND)
+            
+        return Response({
+            'session_id': session.session_id,
+            'status': session.status,
+            'marks_obtained': session.marks_obtained,
+            'is_submitted': session.is_submitted
+        })
+
 class ExamSessionViewSet(viewsets.ModelViewSet):
     queryset = ExamSession.objects.all()
     serializer_class = ExamSessionSerializer
@@ -1023,19 +1046,47 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
 
         return Response({'ok': True, 'score': total_score, 'processed': questions_processed})
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=['post', 'get', 'put', 'patch'])
     def upload_essay(self, request, session_id=None):
         """
         Handle subjective PDF/answer script uploads.
-        Saves S3/Cloud Storage object pointers and initializes LLM grading mocks.
+        - GET: Returns the essay submission detail(s).
+        - POST: Saves S3/Cloud Storage object pointers and initializes LLM grading mocks.
+        - PUT/PATCH: Allows faculty to override/edit scores or rubric evaluations.
         """
         session = self.get_object()
-        file_url = request.data.get('pdf_file_url')
         
+        if request.method == 'GET':
+            essay = session.essay_submissions.first()
+            if not essay:
+                return Response({'detail': 'No essay submission exists for this session.'}, status=404)
+            serializer = EssaySubmissionSerializer(essay)
+            return Response(serializer.data)
+            
+        elif request.method in ['PUT', 'PATCH']:
+            essay = session.essay_submissions.first()
+            if not essay:
+                return Response({'error': 'No essay submission exists to grade.'}, status=404)
+                
+            llm_score = request.data.get('llm_score', essay.llm_score)
+            evaluation_rubric = request.data.get('evaluation_rubric', essay.evaluation_rubric)
+            
+            essay.llm_score = llm_score
+            essay.evaluation_rubric = evaluation_rubric
+            essay.save(update_fields=['llm_score', 'evaluation_rubric'])
+            
+            serializer = EssaySubmissionSerializer(essay)
+            return Response(serializer.data)
+
+        # POST logic
+        file_url = request.data.get('pdf_file_url')
         if not file_url:
             return Response({'error': 'pdf_file_url is required'}, status=400)
             
         student_obj = session.student if session.student else (request.user if request.user.is_authenticated else None)
+        if not student_obj:
+            student_obj = session.student
+            
         if not student_obj:
             return Response({'error': 'No authenticated student linked to session'}, status=400)
 

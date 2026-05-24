@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import StudentResultInspector from '../../components/exam/StudentResultInspector';
 import { 
   LogOut, 
   BookOpen, 
@@ -22,6 +23,7 @@ export default function Dashboard() {
   const [exams, setExams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [selectedInspectContestId, setSelectedInspectContestId] = useState(null);
   
   const [stats, setStats] = useState({
     total: 0,
@@ -215,21 +217,21 @@ export default function Dashboard() {
                   </p>
                   
                   <div className="mt-auto space-y-4">
-                    <button
-                      onClick={() => checkAndStartExam(exam.id)}
-                      disabled={exam.status === 'completed'}
-                      className={`w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md group-hover:shadow-indigo-200 ${
-                        exam.status === 'completed'
-                          ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                          : 'bg-indigo-600 text-white hover:bg-slate-900 flex justify-center items-center gap-3'
-                      }`}
-                    >
-                      {exam.status === 'completed' ? 'Validation Complete' : (
-                        <>
-                          Establish Uplink <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
-                        </>
-                      )}
-                    </button>
+                    {exam.status === 'completed' ? (
+                      <button
+                        onClick={() => setSelectedInspectContestId(exam.id)}
+                        className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-slate-900 hover:bg-indigo-600 text-white flex justify-center items-center gap-2 active:scale-95 shadow-indigo-100"
+                      >
+                        <Trophy size={14} className="text-indigo-400" /> Inspect AI Grading
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => checkAndStartExam(exam.id)}
+                        className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-indigo-600 hover:bg-slate-900 text-white flex justify-center items-center gap-3 active:scale-95 group-hover:shadow-indigo-200"
+                      >
+                        Establish Uplink <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -238,6 +240,14 @@ export default function Dashboard() {
         )}
 
       </main>
+
+      {selectedInspectContestId && (
+        <StudentResultInspector 
+          contestId={selectedInspectContestId}
+          studentId={user?.username || user?.email}
+          onClose={() => setSelectedInspectContestId(null)}
+        />
+      )}
     </div>
   );
 }

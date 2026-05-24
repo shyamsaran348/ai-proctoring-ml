@@ -6,6 +6,7 @@ import WebcamWidget from '../../components/exam/WebcamWidget';
 import ExamAIBriefing from '../../components/exam/ExamAIBriefing';
 import SafeZoneHud from '../../components/exam/SafeZoneHud';
 import CodeEditor from '../../components/exam/CodeEditor';
+import EssayWorkspace from '../../components/exam/EssayWorkspace';
 import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen } from 'lucide-react';
 
 export default function ExamArena() {
@@ -19,6 +20,7 @@ export default function ExamArena() {
   const [isLoading, setIsLoading] = useState(true);
   const [isVerified, setIsVerified] = useState(false);
   const [isArenaActive, setIsArenaActive] = useState(false);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState('code');
   
   // High-level Risk Management State (bubbles up from Webcam Widget)
   const [riskData, setRiskData] = useState({ risk: 0, violation: null, components: {} });
@@ -468,9 +470,39 @@ export default function ExamArena() {
              </div>
           </div>
 
-          {/* Right Panel: The Code Arena */}
-          <div className="flex-1 p-6 flex flex-col">
-             <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
+          {/* Right Panel: The Code Arena / Subjective Grader Workspace */}
+          <div className="flex-1 p-6 flex flex-col min-h-0">
+             {/* Workspace tab selector */}
+             <div className="flex bg-slate-200/60 p-1 rounded-2xl self-start mb-4 border border-slate-300/30 gap-1 shrink-0">
+                <button 
+                   onClick={() => setActiveWorkspaceTab('code')}
+                   className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                      activeWorkspaceTab === 'code' 
+                      ? 'bg-slate-900 text-white shadow-md' 
+                      : 'text-slate-600 hover:text-slate-900'
+                   }`}
+                >
+                   Coding Workspace
+                </button>
+                <button 
+                   onClick={() => setActiveWorkspaceTab('essay')}
+                   className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                      activeWorkspaceTab === 'essay' 
+                      ? 'bg-slate-900 text-white shadow-md' 
+                      : 'text-slate-600 hover:text-slate-900'
+                   }`}
+                >
+                   Subjective Upload & AI Rubric
+                </button>
+             </div>
+
+             <div className="flex-1 min-h-0">
+                {activeWorkspaceTab === 'code' ? (
+                   <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
+                ) : (
+                   <EssayWorkspace sessionId={sessionId} problemId={activeProblemId} />
+                )}
+             </div>
           </div>
 
        </main>

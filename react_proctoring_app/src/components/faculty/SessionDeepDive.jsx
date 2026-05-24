@@ -27,19 +27,68 @@ import api from '../../services/api';
 export default function SessionDeepDive({ sessionId, onClose }) {
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overwatch'); // overwatch, submissions
+  const [activeTab, setActiveTab] = useState('overwatch'); // overwatch, submissions, essay
   const [submissions, setSubmissions] = useState([]);
   const [isSubmissionsLoading, setIsSubmissionsLoading] = useState(false);
   const [selectedSubmission, setSelectedSubmission] = useState(null);
+
+  // Subjective Essay Grading States
+  const [essay, setEssay] = useState(null);
+  const [isEssayLoading, setIsEssayLoading] = useState(false);
+  const [isSavingEssay, setIsSavingEssay] = useState(false);
+  const [editedScore, setEditedScore] = useState(0);
+  const [editedJustification, setEditedJustification] = useState('');
+  const [editedRubrics, setEditedRubrics] = useState({});
 
   useEffect(() => {
     if (sessionId) {
       fetchHistory();
       if (activeTab === 'submissions') {
         fetchSubmissions();
+      } else if (activeTab === 'essay') {
+        fetchEssayData();
       }
     }
   }, [sessionId, activeTab]);
+
+  const fetchEssayData = async () => {
+    try {
+      setIsEssayLoading(true);
+      const res = await api.get(`/sessions/${sessionId}/upload_essay/`);
+      setEssay(res.data);
+      setEditedScore(res.data.llm_score);
+      setEditedJustification(res.data.evaluation_rubric?.detailed_justification || '');
+      setEditedRubrics(res.data.evaluation_rubric?.rubrics_eval || {});
+    } catch (err) {
+      console.warn("No essay uploaded for this session yet.");
+      setEssay(null);
+    } finally {
+      setIsEssayLoading(false);
+    }
+  };
+
+  const saveEssayChanges = async () => {
+    try {
+      setIsSavingEssay(true);
+      const updatedRubric = {
+        ...essay.evaluation_rubric,
+        rubrics_eval: editedRubrics,
+        detailed_justification: editedJustification
+      };
+      
+      const res = await api.patch(`/sessions/${sessionId}/upload_essay/`, {
+        llm_score: editedScore,
+        evaluation_rubric: updatedRubric
+      });
+      
+      setEssay(res.data);
+      alert("🎉 Subjective rubric and scores adjusted successfully.");
+    } catch (err) {
+      alert("Failed to synchronize modified grading results.");
+    } finally {
+      setIsSavingEssay(false);
+    }
+  };
 
   const sendCommand = async (command) => {
     try {
@@ -133,6 +182,16 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                 }`}
              >
                 Student Code Submissions
+             </button>
+             <button 
+                onClick={() => setActiveTab('essay')}
+                className={`py-3.5 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${
+                   activeTab === 'essay' 
+                   ? 'border-indigo-400 text-indigo-400 font-extrabold shadow-[0_4px_12px_-4px_rgba(129,140,248,0.5)]' 
+                   : 'border-transparent text-slate-400 hover:text-white'
+                }`}
+             >
+                Subjective Essay Grader
              </button>
           </div>
 
@@ -311,9 +370,139 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                           )}
                        </div>
                     </div>
-                 )
-              ) : (
-                 isLoading ? (
+                  )
+               ) : activeTab === 'essay' ? (
+                  isEssayLoading ? (
+                     <div className="h-full flex items-center justify-center flex-col text-slate-400 uppercase font-black tracking-widest flex-1">
+                        <Activity size={48} className="mb-4 animate-spin text-indigo-500" />
+                        Loading Subjective Answer Script...
+                     </div>
+                  ) : !essay ? (
+                     <div className="h-full flex items-center justify-center flex-col text-slate-400 py-16 flex-1 text-center">
+                        <FileText size={48} className="mb-4 opacity-30 text-indigo-500 animate-pulse" />
+                        <p className="text-xs font-black uppercase tracking-widest">No subjective essay submission exists for this session.</p>
+                     </div>
+                  ) : (
+                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full min-h-0 flex-1">
+                        {/* Left: General Info & Override Controls */}
+                        <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col space-y-6 overflow-y-auto custom-scrollbar max-h-[580px]">
+                           <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                              Answer Script Overview
+                           </h3>
+                           
+                           <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 flex items-center gap-4">
+                              <div className="p-3 bg-indigo-50 rounded-xl text-indigo-600">
+                                 <FileText size={24} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                 <p className="text-xs font-black text-slate-900 truncate">Handwritten Scan Script</p>
+                                 <a 
+                                    href={essay.pdf_file_url} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer" 
+                                    className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 truncate block mt-0.5"
+                                 >
+                                    View S3 PDF Object →
+                                 </a>
+                              </div>
+                           </div>
+
+                           {/* Form override score */}
+                           <div className="space-y-2">
+                              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                 Override Subjective Score (0 - 100)
+                              </label>
+                              <input 
+                                 type="number" 
+                                 min="0" 
+                                 max="100"
+                                 value={editedScore} 
+                                 onChange={(e) => setEditedScore(parseInt(e.target.value) || 0)}
+                                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-black focus:outline-none focus:border-indigo-500"
+                              />
+                           </div>
+
+                           {/* Justification Textarea */}
+                           <div className="space-y-2">
+                              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                 Adjust Grader Justification
+                              </label>
+                              <textarea 
+                                 rows={6}
+                                 value={editedJustification}
+                                 onChange={(e) => setEditedJustification(e.target.value)}
+                                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold text-slate-600 focus:outline-none focus:border-indigo-500 leading-relaxed"
+                              />
+                           </div>
+
+                           {/* Save Button */}
+                           <button
+                              onClick={saveEssayChanges}
+                              disabled={isSavingEssay}
+                              className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-800 transition-all shadow-lg shadow-slate-100 flex items-center justify-center gap-2 active:scale-95"
+                           >
+                              {isSavingEssay ? 'Synchronizing Grader...' : 'Save Modified Grading & Rubrics'}
+                           </button>
+                        </div>
+
+                        {/* Right: Detailed Rubric Scores Override Matrix */}
+                        <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col space-y-6 overflow-y-auto custom-scrollbar max-h-[580px]">
+                           <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                              Rubric Breakdown Override
+                           </h3>
+                           
+                           <div className="space-y-4">
+                              {Object.entries(editedRubrics).map(([rubricKey, val]) => (
+                                 <div key={rubricKey} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
+                                    <div className="flex justify-between items-center">
+                                       <span className="text-xs font-black uppercase text-slate-800 capitalize">{rubricKey.replace('_', ' ')}</span>
+                                       <div className="flex items-center gap-2">
+                                          <input 
+                                             type="number" 
+                                             min="0"
+                                             max={val.out_of}
+                                             value={val.score}
+                                             onChange={(e) => {
+                                                const newScore = Math.min(val.out_of, Math.max(0, parseInt(e.target.value) || 0));
+                                                setEditedRubrics(prev => ({
+                                                   ...prev,
+                                                   [rubricKey]: {
+                                                      ...val,
+                                                      score: newScore
+                                                   }
+                                                }));
+                                             }}
+                                             className="w-16 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-center font-black focus:outline-none"
+                                          />
+                                          <span className="text-xs font-bold text-slate-400">/ {val.out_of} pts</span>
+                                       </div>
+                                    </div>
+                                    
+                                    <div className="space-y-1">
+                                       <label className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Rubric Feedback</label>
+                                       <input 
+                                          type="text"
+                                          value={val.feedback}
+                                          onChange={(e) => {
+                                             setEditedRubrics(prev => ({
+                                                ...prev,
+                                                [rubricKey]: {
+                                                   ...val,
+                                                   feedback: e.target.value
+                                                }
+                                             }));
+                                          }}
+                                          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 focus:outline-none focus:border-indigo-500"
+                                       />
+                                    </div>
+                                 </div>
+                              ))}
+                           </div>
+                        </div>
+                     </div>
+                  )
+               ) : (
+                  isLoading ? (
                     <div className="h-full flex items-center justify-center flex-col text-slate-400 uppercase font-black tracking-widest flex-1">
                        <Activity size={48} className="mb-4 animate-spin text-indigo-500" />
                        Decoding Black Box Data...
