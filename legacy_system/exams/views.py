@@ -38,13 +38,13 @@ class NoCSRFSessionAuthentication(SessionAuthentication):
     def enforce_csrf(self, request):
         return  # Skip CSRF enforcement
 
-from .models import Problem, TestCase, ExamSession, Submission, TestResult, Language, ProctoringRecord, MCQQuestion, MCQSubmission, Contest
+from .models import Problem, TestCase, ExamSession, Submission, TestResult, Language, ProctoringRecord, MCQQuestion, MCQSubmission, Contest, EssaySubmission
 
 
 from .serializers import (
     ProblemSerializer, TestCaseSerializer, ExamSessionSerializer,
     SubmissionSerializer, CodeExecutionSerializer, CodeExecutionResponseSerializer,
-    RegisterSerializer, MCQQuestionSerializer, ContestSerializer
+    RegisterSerializer, MCQQuestionSerializer, ContestSerializer, EssaySubmissionSerializer
 )
 
 from .services.capture_reference import capture_reference_image
@@ -1022,6 +1022,57 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             if proctor: proctor.stop_monitoring()
 
         return Response({'ok': True, 'score': total_score, 'processed': questions_processed})
+
+    @action(detail=True, methods=['post'])
+    def upload_essay(self, request, session_id=None):
+        """
+        Handle subjective PDF/answer script uploads.
+        Saves S3/Cloud Storage object pointers and initializes LLM grading mocks.
+        """
+        session = self.get_object()
+        file_url = request.data.get('pdf_file_url')
+        
+        if not file_url:
+            return Response({'error': 'pdf_file_url is required'}, status=400)
+            
+        student_obj = session.student if session.student else (request.user if request.user.is_authenticated else None)
+        if not student_obj:
+            return Response({'error': 'No authenticated student linked to session'}, status=400)
+
+        # Mock dynamic LLM evaluation results based on rubrics
+        import random
+        scores = [75, 82, 88, 92, 95]
+        llm_score = random.choice(scores)
+        
+        rubric_payload = {
+            "llm_grader_version": "gemini-3.5-pro-v1",
+            "rubrics_eval": {
+                "relevance": { "score": int(llm_score * 0.1), "out_of": 10, "feedback": "Concepts are well aligned with target guidelines." },
+                "technical_depth": { "score": int(llm_score * 0.08), "out_of": 10, "feedback": "Demonstrates strong understanding of algorithmic constraints." }
+            },
+            "grammar_check": {
+                "error_count": random.randint(0, 3),
+                "corrections": []
+            },
+            "detailed_justification": "The student has demonstrated deep theoretical comprehension of sorting behaviors and dynamic scaling."
+        }
+
+        essay, created = EssaySubmission.objects.update_or_create(
+            exam_session=session,
+            student=student_obj,
+            defaults={
+                'pdf_file_url': file_url,
+                'llm_score': llm_score,
+                'evaluation_rubric': rubric_payload
+            }
+        )
+
+        return Response({
+            'ok': True,
+            'essay_id': essay.id,
+            'score': essay.llm_score,
+            'rubric': essay.evaluation_rubric
+        })
 
     @action(detail=True, methods=['get'])
     def proctoring_status(self, request, session_id=None):

@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
 from .models import (
     Problem, TestCase, ExamSession, Submission, TestResult, Language, ProblemLanguage, UserProfile,
-    MCQQuestion, MCQSubmission, Contest
+    MCQQuestion, MCQSubmission, Contest, EssaySubmission
 )
 
 from django.conf import settings
@@ -256,3 +256,12 @@ class ContestSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at'
         ]
         read_only_fields = ['created_at', 'updated_at']
+
+
+class EssaySubmissionSerializer(serializers.ModelSerializer):
+    student_name = serializers.CharField(source='student.username', read_only=True)
+
+    class Meta:
+        model = EssaySubmission
+        fields = ['id', 'exam_session', 'student_name', 'pdf_file_url', 'llm_score', 'evaluation_rubric', 'submitted_at']
+        read_only_fields = ['id', 'student_name', 'submitted_at']

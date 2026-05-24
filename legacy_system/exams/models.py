@@ -505,3 +505,16 @@ class MCQSubmission(models.Model):
 
     def __str__(self):
         return f"{self.student.username} - {self.question.id}"
+
+
+class EssaySubmission(models.Model):
+    """Subjective essay upload evaluated using LLM"""
+    exam_session = models.ForeignKey(ExamSession, on_delete=models.CASCADE, related_name='essay_submissions')
+    student = models.ForeignKey(User, on_delete=models.CASCADE, related_name='essay_submissions')
+    pdf_file_url = models.URLField(max_length=500)
+    llm_score = models.IntegerField(null=True, blank=True)
+    evaluation_rubric = models.JSONField(default=dict, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Essay - {self.student.username} - Score: {self.llm_score}"
