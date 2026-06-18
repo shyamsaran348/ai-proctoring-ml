@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, AlertCircle, Check, Users, Layers, Clock, Shield } from 'lucide-react';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function CreateExamModal({ onClose, onCreated }) {
   const [title, setTitle] = useState('');
@@ -8,6 +9,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
   const [duration, setDuration] = useState(60);
   const [visibility, setVisibility] = useState('public');
   const [contestType, setContestType] = useState('coding');
+  const { toast } = useToast();
   
   // Problems selection (1 to 3)
   const [problems, setProblems] = useState([]);
@@ -67,7 +69,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
         return prev.filter(x => x !== id);
       } else {
         if (prev.length >= 3) {
-          alert("⚠️ Sentinel Rule: An examination node can assign a maximum of 3 problems.");
+          toast.warn("Sentinel Rule: An examination node can assign a maximum of 3 problems.");
           return prev;
         }
         return [...prev, id];
@@ -122,7 +124,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
         });
       }
 
-      alert("Examination Node Deployed successfully!");
+      toast.success("Examination Node Deployed successfully!");
       onCreated();
       onClose();
     } catch (err) {

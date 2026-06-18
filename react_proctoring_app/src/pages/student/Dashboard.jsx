@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 import StudentResultInspector from '../../components/exam/StudentResultInspector';
 import { 
   LogOut, 
@@ -23,6 +24,7 @@ export default function Dashboard() {
   const [exams, setExams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { toast } = useToast();
   const [selectedInspectContestId, setSelectedInspectContestId] = useState(null);
   
   const [stats, setStats] = useState({
@@ -66,7 +68,7 @@ export default function Dashboard() {
       const sessionData = res.data;
       navigate(`/arena/${sessionData.session_id}`);
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to start session.");
+      toast.error(err.response?.data?.error || "Failed to start session.");
     }
   };
 

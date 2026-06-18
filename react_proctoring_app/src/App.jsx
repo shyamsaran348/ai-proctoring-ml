@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 
 // Pages
 import Login from './components/auth/Login';
@@ -45,43 +46,45 @@ export default function App() {
   return (
     <Router>
       <AuthProvider>
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+        <ToastProvider>
+          <Routes>
+            {/* Public Routes */}
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
 
-          {/* Student Protected Routes */}
-          <Route 
-            path="/dashboard" 
-            element={
-              <PrivateRoute>
-                <Dashboard />
-              </PrivateRoute>
-            } 
-          />
-          <Route 
-            path="/arena/:sessionId" 
-            element={
-              <PrivateRoute>
-                <ExamArena />
-              </PrivateRoute>
-            } 
-          />
+            {/* Student Protected Routes */}
+            <Route 
+              path="/dashboard" 
+              element={
+                <PrivateRoute>
+                  <Dashboard />
+                </PrivateRoute>
+              } 
+            />
+            <Route 
+              path="/arena/:sessionId" 
+              element={
+                <PrivateRoute>
+                  <ExamArena />
+                </PrivateRoute>
+              } 
+            />
 
-          {/* Faculty Protected Routes */}
-          <Route 
-            path="/faculty" 
-            element={
-              <PrivateRoute requireFaculty={true}>
-                <CommandCenter />
-              </PrivateRoute>
-            } 
-          />
+            {/* Faculty Protected Routes */}
+            <Route 
+              path="/faculty" 
+              element={
+                <PrivateRoute requireFaculty={true}>
+                  <CommandCenter />
+                </PrivateRoute>
+              } 
+            />
 
-          {/* Base Redirect */}
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="*" element={<RootRedirect />} />
-        </Routes>
+            {/* Base Redirect */}
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="*" element={<RootRedirect />} />
+          </Routes>
+        </ToastProvider>
       </AuthProvider>
     </Router>
   );

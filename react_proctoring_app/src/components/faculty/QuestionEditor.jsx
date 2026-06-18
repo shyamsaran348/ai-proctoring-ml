@@ -11,9 +11,11 @@ import {
   AlertCircle 
 } from 'lucide-react';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function QuestionEditor({ type, question, onClose, onSave }) {
   const isNew = !question;
+  const { toast } = useToast();
   const [formData, setFormData] = useState(
     question || (type === 'coding' ? {
       title: '',
@@ -60,7 +62,7 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
       onClose();
     } catch (err) {
       console.error("Save failed:", err);
-      alert("Verification Error: Encryption keys mismatch. Repository rejected the payload.");
+      toast.error("Verification Error: Encryption keys mismatch. Repository rejected the payload.");
     } finally {
       setIsLoading(false);
     }

@@ -9,6 +9,8 @@ import CodeEditor from '../../components/exam/CodeEditor';
 import EssayWorkspace from '../../components/exam/EssayWorkspace';
 import QuizWorkspace from '../../components/exam/QuizWorkspace';
 import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen } from 'lucide-react';
+import { useToast } from '../../context/ToastContext';
+import ConfirmModal from '../../components/exam/ConfirmModal';
 
 export default function ExamArena() {
   const { sessionId } = useParams();
@@ -33,6 +35,9 @@ export default function ExamArena() {
   const [isLocked, setIsLocked] = useState(false);
   const [lockReason, setLockReason] = useState(null);
   const [isPaused, setIsPaused] = useState(false);
+  
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+  const { toast } = useToast();
 
   // ─── Proctored Action Handlers ───
   const formatTime = useCallback((seconds) => {
@@ -70,7 +75,7 @@ export default function ExamArena() {
   const processCommand = useCallback((cmd) => {
     console.log(`FACULTY COMMAND RECEIVED: ${cmd}`);
     if (cmd === 'WARN') {
-      alert("⚠️ SENTINEL OVERWATCH: Behavioral Warning Issued by Faculty.");
+      toast.warn("SENTINEL OVERWATCH: Behavioral Warning Issued by Faculty.");
     } else if (cmd === 'PAUSE') {
       setIsPaused(true);
       triggerIronCurtain('FACULTY_PAUSED_SESSION');
@@ -81,7 +86,7 @@ export default function ExamArena() {
     } else if (cmd === 'TERMINATE') {
       navigate('/dashboard', { state: { error: 'Your session was terminated by a proctor.' } });
     }
-  }, [triggerIronCurtain, navigate]);
+  }, [triggerIronCurtain, navigate, toast]);
 
   const handleRiskUpdate = useCallback((data) => {
     setRiskData(data);
@@ -127,14 +132,14 @@ export default function ExamArena() {
           setActiveProblemId(singleProb.id);
         }
       } catch (err) {
-        alert("Session invalid or expired.");
+        toast.error("Session invalid or expired.");
         navigate('/dashboard');
       } finally {
         setIsLoading(false);
       }
     };
     fetchSessionInfo();
-  }, [sessionId, navigate]);
+  }, [sessionId, navigate, toast]);
 
   // Load active problem details
   useEffect(() => {
@@ -205,20 +210,26 @@ export default function ExamArena() {
     };
   }, [isArenaActive, reportViolation]);
 
-  const handleFinalizeAttempt = async (isAuto = false) => {
-    if (!isAuto) {
-      const confirm = window.confirm("Are you ready to submit your exam attempt? This will end all problem streams and secure AI proctoring immediately.");
-      if (!confirm) return;
+  const handleFinalizeAttempt = (isAuto = false) => {
+    if (isAuto) {
+      executeFinalizeAttempt();
+    } else {
+      setIsConfirmModalOpen(true);
     }
+  };
 
+  const executeFinalizeAttempt = async () => {
+    setIsConfirmModalOpen(false);
     try {
       await api.post(`/sessions/${sessionId}/submit/`, {
         finalize: true
       });
-      alert("🎉 Secure Assessment Node Finalized. Your attempts have been saved.");
-      navigate('/dashboard');
+      toast.success("Secure Assessment Node Finalized. Your attempts have been saved.");
+      setTimeout(() => {
+        navigate('/dashboard');
+      }, 1500);
     } catch (err) {
-      alert("Failed to finalize session: " + (err.response?.data?.error || "Unknown error"));
+      toast.error("Failed to finalize session: " + (err.response?.data?.error || "Unknown error"));
     }
   };
 
@@ -529,6 +540,16 @@ export default function ExamArena() {
           </div>
 
        </main>
+       <ConfirmModal
+          isOpen={isConfirmModalOpen}
+          title="Finalize Assessment?"
+          message="Are you ready to submit your exam attempt? This will end all problem streams and secure AI proctoring immediately."
+          confirmText="Finalize Submit"
+          cancelText="Keep Working"
+          onConfirm={executeFinalizeAttempt}
+          onCancel={() => setIsConfirmModalOpen(false)}
+          isDanger={true}
+       />
     </div>
   );
 }

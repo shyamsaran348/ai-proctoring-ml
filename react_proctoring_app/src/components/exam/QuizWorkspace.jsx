@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { HelpCircle, CheckCircle2, RefreshCw, ChevronLeft, ChevronRight, Save, Award } from 'lucide-react';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function QuizWorkspace({ sessionId, mcqs }) {
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -8,6 +9,7 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     fetchExistingAnswers();
@@ -51,7 +53,7 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
         ...prev,
         [qId]: previousAnswer
       }));
-      alert("Autosave uplink failed. Please check network connection.");
+      toast.error("Autosave uplink failed. Please check network connection.");
     } finally {
       setSyncing(false);
     }

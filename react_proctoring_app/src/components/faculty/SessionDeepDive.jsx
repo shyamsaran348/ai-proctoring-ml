@@ -23,6 +23,7 @@ import {
   Check
 } from 'lucide-react';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function SessionDeepDive({ sessionId, onClose }) {
   const [data, setData] = useState(null);
@@ -39,6 +40,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
   const [editedScore, setEditedScore] = useState(0);
   const [editedJustification, setEditedJustification] = useState('');
   const [editedRubrics, setEditedRubrics] = useState({});
+  const { toast } = useToast();
 
   useEffect(() => {
     if (sessionId) {
@@ -82,9 +84,9 @@ export default function SessionDeepDive({ sessionId, onClose }) {
       });
       
       setEssay(res.data);
-      alert("🎉 Subjective rubric and scores adjusted successfully.");
+      toast.success("Subjective rubric and scores adjusted successfully.");
     } catch (err) {
-      alert("Failed to synchronize modified grading results.");
+      toast.error("Failed to synchronize modified grading results.");
     } finally {
       setIsSavingEssay(false);
     }
@@ -93,9 +95,9 @@ export default function SessionDeepDive({ sessionId, onClose }) {
   const sendCommand = async (command) => {
     try {
       await api.post(`/sessions/${sessionId}/send_command/`, { command });
-      alert(`Success: ${command} signal broadcasted to Sentinel node.`);
+      toast.success(`${command} signal broadcasted to Sentinel node.`);
     } catch (err) {
-      alert("Command broadcast failure - Check proctoring node connectivity.");
+      toast.error("Command broadcast failure - Check proctoring node connectivity.");
     }
   };
 

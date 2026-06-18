@@ -5,6 +5,7 @@ import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
 import { Play, CheckCircle, XCircle, Code2, AlertTriangle, Send } from 'lucide-react';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function CodeEditor({ sessionId, problemId }) {
   // Store code draft for each problem to prevent data loss on tab switch
@@ -15,6 +16,7 @@ export default function CodeEditor({ sessionId, problemId }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [stdout, setStdout] = useState(null);
   const [testResults, setTestResults] = useState(null);
+  const { toast } = useToast();
 
   // Load starter code or draft code when active problem changes
   useEffect(() => {
@@ -81,9 +83,9 @@ export default function CodeEditor({ sessionId, problemId }) {
         })));
       }
       
-      alert(`🎉 Solution Submitted Successfully!\nStatus: ${submitStatus.toUpperCase()}\nScore: ${score} / ${max_score}`);
+      toast.success(`Solution Submitted! Verdict: ${submitStatus.toUpperCase()} (${score}/${max_score} pts)`);
     } catch (err) {
-      alert("Failed to submit solution: " + (err.response?.data?.error || "Unknown error"));
+      toast.error("Failed to submit solution: " + (err.response?.data?.error || "Unknown error"));
     } finally {
       setIsSubmitting(false);
     }

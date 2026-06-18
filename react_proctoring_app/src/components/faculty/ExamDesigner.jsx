@@ -16,6 +16,7 @@ import {
   FileText
 } from 'lucide-react';
 import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function ExamDesigner({ contestId, onClose }) {
   const [available, setAvailable] = useState({ problems: [], mcqs: [] });
@@ -24,6 +25,7 @@ export default function ExamDesigner({ contestId, onClose }) {
   const [isSaving, setIsSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const { toast } = useToast();
 
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
@@ -43,12 +45,13 @@ export default function ExamDesigner({ contestId, onClose }) {
       });
       if (res.data.success) {
         setUploadSuccess(true);
+        toast.success("Syllabus parsed and MCQs generated successfully.");
         await fetchStructure();
       } else {
-        alert("Syllabus parsing failed: " + (res.data.error || "Unknown error"));
+        toast.error("Syllabus parsing failed: " + (res.data.error || "Unknown error"));
       }
     } catch (err) {
-      alert("AI Synthesis error: " + (err.response?.data?.error || err.message));
+      toast.error("AI Synthesis error: " + (err.response?.data?.error || err.message));
     } finally {
       setUploading(false);
     }
@@ -119,10 +122,10 @@ export default function ExamDesigner({ contestId, onClose }) {
         mcqs: selected.mcqs.map((m, i) => ({ id: m.id, order: i }))
       };
       await api.post(`/contests/${contestId}/update_structure/`, payload);
-      alert('Examination Node Restructured Successfully.');
+      toast.success('Examination Node Restructured Successfully.');
       onClose();
     } catch (err) {
-      alert('Restructuring command failed.');
+      toast.error('Restructuring command failed.');
     } finally {
       setIsSaving(false);
     }
