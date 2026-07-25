@@ -133,15 +133,29 @@ This software represents the complete working prototype of the examination porta
 3.  **Automatic Evaluation of Theory-Based Answer Scripts:**
     *   *Vision:* Conduct and auto-grade written subjective exam sheets using OCR engines and Large Language Models.
     *   *Implementation:* The codebase features the backend model `EssaySubmission` and view endpoint `/upload_essay/` configured to parse uploaded candidate PDFs.
-    *   *Current State:* Grading and criteria scoring are currently mock-evaluated on upload. The next developmental cycle will bind a real Python OCR engine (e.g. `pytesseract` or Python PDF text parser) to extract raw handwritten text, and feed it into Google's Gemini LLM API using a structured rubrics instruction prompt to generate live evaluations.
+    *   *Current State:* **Completed.** Integrated `essay_evaluator.py` utilizing Gemini 1.5 Flash's native multimodal capabilities to analyze candidate scripts (PDF/image) directly against a strict JSON schema (grading Relevance, Technical Depth, Clarity, Grammar Errors list, and scoring Justification). It features a graceful mock fallback to prevent crashes if the API key is missing.
 
 ---
 
-## 6. Next Steps: AI Evaluation Roadmap
+## 6. Completed Core Milestones
 
-To finalize the platform for production, we need to address the following testing and calibration items:
+All major functional milestones outlined in the original proposals (IFFP/IFSP) have been fully implemented, calibrated, and visually polished:
 
-1.  **Threat Calibration (ROC-AUC Curves):** Run diagnostic scripts (`scripts/test_pipeline.py`, `scripts/check_drift.py`) on simulated datasets to find optimal classification risk thresholds.
-2.  **Subjective Answer Pipeline Integration:** Transition the backend `/upload_essay/` endpoint from mock metrics to live text-extraction and Gemini API evaluations.
-3.  **Concurrency Optimization:** Profile backend database locks under multiple concurrent student frame uploads.
-4.  **Local Webcam Rate Tuning:** Optimize frame capture intervals (currently at ~250ms) to ensure smooth browser rendering and network efficiency.
+1.  **Statically-Typed Compilers:** Added support for C, C++, Java, JS, and Python templates.
+2.  **MCQ Panel and Autosave:** Fully functional quiz card ledger with background saving.
+3.  **Faculty Live Controls:** Integrated warn, pause, resume, and disqualification actions.
+4.  **Recurrent Proctoring Engine:** Verified concurrency lock throttling and calibrated identity matching similarity boundaries to `0.70`.
+5.  **Multimodal LLM Grader:** Wired raw essay uploads directly into Gemini 1.5 Flash.
+6.  **LaTeX Manuscripts:** Fixed figure directories and compiled both research papers.
+7.  **Simple, Elegant Exam Theme:** Redesigned the React client to a premium slate-dark aesthetic.
+
+---
+
+## 7. Next Steps for Production Operations
+
+With the core development complete, the next operational steps include:
+
+1.  **Staging Deployment:** Deploy the Django backend and React frontend static build behind a reverse proxy (e.g. Nginx with SSL) to test live webcams over HTTPS.
+2.  **API Key Configuration:** Configure the production `GEMINI_API_KEY` token inside `django_backend/.env` to switch from simulated grading to active production LLM evaluations.
+3.  **Database Migration:** For enterprise loads, swap the default SQLite development database to a production PostgreSQL instance.
+4.  **Candidate Training & Onboarding:** Run a pilot test session with the student investigators to record baseline face drift metrics and compile a proctoring training corpus.
