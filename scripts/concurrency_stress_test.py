@@ -55,21 +55,30 @@ def stress_test_concurrency():
     
     dummy_frame = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
     
-    print("Hammering the server with 20 frames in 0.1s...")
+    print("Hammering the server with 20 concurrent threads...")
     start_time = time.time()
-    for i in range(20):
-        client.post(f'/api/sessions/{s_id}/frame/', {'frame': dummy_frame}, format='json')
     
+    threads = []
+    for i in range(20):
+        t = threading.Thread(target=lambda: client.post(f'/api/sessions/{s_id}/frame/', {'frame': dummy_frame}, format='json'))
+        threads.append(t)
+        t.start()
+    
+    # Wait a short moment to let threads execute and hit the lock
+    time.sleep(0.1)
+    
+    # Verify that the proctor is processing the FIRST frame and the lock is engaged
+    lock_engaged = proctor.is_processing
+    
+    # Wait for all threads to complete
+    for t in threads:
+        t.join()
+        
     duration = time.time() - start_time
     print(f"Hammering took {duration:.2f}s")
-    
-    # If throttling works, it should HAVE NOT spawned 20 threads.
-    # It should have returned immediately for the 19 redundant frames.
-    
     print(f"Current Thread Count: {threading.active_count()}")
     
-    # Verify that the proctor is still processing the FIRST frame (since 0.1s < 0.5s)
-    if proctor.is_processing:
+    if lock_engaged:
         print("✅ SUCCESS: Thread Throttling Active. Redundant frames were skipped.")
     else:
         print("❌ FAILURE: Thread Throttling failed to catch the Hammer.")

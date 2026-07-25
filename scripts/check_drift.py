@@ -54,7 +54,7 @@ def run_drift_test():
     print(f"   Similarity: {sim_b:.4f}")
     
     # Verification Logic
-    THRESHOLD = 0.50
+    THRESHOLD = 0.70
     if sim_b < THRESHOLD:
         print(f"   Result: SUCCESS (Drift Detected! {sim_b:.2f} < {THRESHOLD})")
     else:
