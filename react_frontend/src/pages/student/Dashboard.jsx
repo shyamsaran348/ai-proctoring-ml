@@ -74,164 +74,164 @@ export default function Dashboard() {
 
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col text-slate-300 font-sans">
+    <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Navbar */}
-      <nav className="bg-slate-950/85 backdrop-blur-md border-b border-slate-900 px-8 py-4 flex justify-between items-center sticky top-0 z-50">
-        <div className="flex items-center space-x-3.5">
-          <div className="bg-indigo-600/20 border border-indigo-500/30 p-2 rounded-lg text-indigo-400">
-             <Shield size={20} />
+      <nav className="bg-slate-900 border-b border-slate-800 px-8 py-5 flex justify-between items-center sticky top-0 z-50">
+        <div className="flex items-center space-x-4">
+          <div className="bg-indigo-600 p-2.5 rounded-xl text-white shadow-lg shadow-indigo-900/50">
+             <Shield size={24} />
           </div>
           <div>
-            <h1 className="text-md font-semibold text-slate-100 tracking-wider uppercase">Exam Portal</h1>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <div className="w-1 h-1 rounded-full bg-emerald-500 animate-pulse"></div>
-              <p className="text-[9px] text-slate-500 font-mono uppercase tracking-wider">Secure Monitoring Active</p>
+            <h1 className="text-xl font-black text-white tracking-widest uppercase italic">DevProctor</h1>
+            <div className="flex items-center gap-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Global Node: Active</p>
             </div>
           </div>
         </div>
-        <div className="flex items-center space-x-4">
-          <div className="flex items-center gap-2.5 bg-slate-900/40 px-3.5 py-1.5 rounded-lg border border-slate-800/80">
-             <div className="w-5 h-5 rounded bg-indigo-500/10 flex items-center justify-center text-indigo-400 border border-indigo-500/20">
-                <UserIcon size={12} />
+        <div className="flex items-center space-x-6">
+          <div className="flex items-center gap-4 bg-slate-800/50 px-4 py-2 rounded-2xl border border-slate-700">
+             <div className="w-8 h-8 rounded-full bg-indigo-500/20 flex items-center justify-center text-indigo-400 border border-indigo-500/30">
+                <UserIcon size={16} />
              </div>
-             <p className="text-xs font-medium text-slate-200">{user?.username || user?.email}</p>
+             <p className="text-sm font-black text-slate-200 tracking-tight">{user?.username || user?.email}</p>
           </div>
           <button 
             onClick={logout}
-            className="p-2 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded border border-transparent hover:border-rose-500/10 transition-all active:scale-95"
+            className="p-2.5 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-xl transition-all active:scale-90"
             title="Log Out"
           >
-            <LogOut size={16} />
+            <LogOut size={20} />
           </button>
         </div>
       </nav>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-8 py-10">
         {/* Profile Performance Header */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-5 mb-8">
-           <div className="lg:col-span-1 glass-card rounded-xl p-6">
-              <div className="w-10 h-10 bg-indigo-600/15 border border-indigo-500/30 rounded-lg flex items-center justify-center text-indigo-400 mb-4">
-                 <Trophy size={20} />
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-12">
+           <div className="lg:col-span-1 bg-white rounded-3xl p-8 border border-slate-100 shadow-xl shadow-slate-200/50">
+              <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-6 shadow-lg shadow-indigo-100">
+                 <Trophy size={32} />
               </div>
-              <h2 className="text-[10px] font-mono text-slate-500 uppercase tracking-wider mb-0.5">Academic Rank</h2>
-              <p className="text-2xl font-semibold text-slate-100 mb-0.5">Senior</p>
-              <p className="text-[9px] font-mono text-indigo-400 uppercase tracking-wide">Validation Stage</p>
+              <h2 className="text-sm font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Academic Rank</h2>
+              <p className="text-4xl font-black text-slate-900 mb-1">Senior</p>
+              <p className="text-xs font-bold text-indigo-600 uppercase">Pre-Validation Tier</p>
            </div>
            
-           <div className="lg:col-span-3 glass-card rounded-xl p-6 grid grid-cols-1 md:grid-cols-3 gap-6 relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 rounded-full blur-2xl"></div>
+           <div className="lg:col-span-3 bg-slate-900 rounded-3xl p-8 text-white grid grid-cols-1 md:grid-cols-3 gap-8 shadow-2xl relative overflow-hidden">
+              <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl -mr-32 -mt-32"></div>
               
               <div className="relative">
-                 <h3 className="text-[9px] font-semibold uppercase text-indigo-400 tracking-wider mb-2.5 flex items-center gap-1.5">
-                    <Activity size={12} /> System Integrity
+                 <h3 className="text-[10px] font-black uppercase text-indigo-400 tracking-widest mb-4 flex items-center gap-2">
+                    <Activity size={14} /> System Integrity
                  </h3>
-                 <p className="text-3xl font-semibold text-slate-100 mb-1.5">{stats.integrity}</p>
-                 <div className="w-full bg-slate-800 h-1 rounded-full overflow-hidden">
-                    <div className="bg-emerald-500 h-full w-[98%]"></div>
+                 <p className="text-5xl font-black mb-2">{stats.integrity}</p>
+                 <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                    <div className="bg-emerald-500 h-full w-[98%] shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
                  </div>
               </div>
               
-              <div className="relative border-l border-slate-850 pl-6">
-                 <h3 className="text-[9px] font-semibold uppercase text-slate-400 tracking-wider mb-2.5 flex items-center gap-1.5">
-                    <BookOpen size={12} /> Assessments
+              <div className="relative border-l border-slate-800 pl-8">
+                 <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 flex items-center gap-2">
+                    <BookOpen size={14} /> Assessments
                  </h3>
-                 <p className="text-3xl font-semibold text-slate-100 mb-0.5">{stats.total}</p>
-                 <p className="text-[9px] font-mono text-slate-500 uppercase">Total Allocated</p>
+                 <p className="text-5xl font-black mb-1">{stats.total}</p>
+                 <p className="text-xs font-bold text-slate-500 uppercase">Total Published</p>
               </div>
 
-              <div className="relative border-l border-slate-850 pl-6">
-                 <h3 className="text-[9px] font-semibold uppercase text-emerald-400 tracking-wider mb-2.5 flex items-center gap-1.5">
-                    <CheckCircle size={12} /> Completed
+              <div className="relative border-l border-slate-800 pl-8">
+                 <h3 className="text-[10px] font-black uppercase text-emerald-400 tracking-widest mb-4 flex items-center gap-2">
+                    <CheckCircle size={14} /> Completed
                  </h3>
-                 <p className="text-3xl font-semibold text-emerald-400 mb-0.5">{stats.completed}</p>
-                 <p className="text-[9px] font-mono text-slate-500 uppercase">Verified Submissions</p>
+                 <p className="text-5xl font-black mb-1 text-emerald-400">{stats.completed}</p>
+                 <p className="text-xs font-bold text-slate-500 uppercase">Successfully Verified</p>
               </div>
            </div>
         </div>
 
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-lg font-semibold text-slate-200 uppercase tracking-wider">Live Assessments</h2>
-            <p className="text-slate-500 font-medium text-xs mt-0.5">Assigned tests requiring secure proctoring sessions.</p>
+            <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Live Assessments</h2>
+            <p className="text-slate-500 font-medium text-sm mt-1 italic">Authorized challenges requiring biometric validation.</p>
           </div>
           <div className="flex gap-2">
-             <div onClick={fetchExams} className="p-2 rounded-lg bg-slate-900/40 hover:bg-slate-900/80 border border-slate-800 text-slate-400 hover:text-indigo-400 transition-colors cursor-pointer">
-                <History size={16} />
-             </div>
+             <div onClick={fetchExams} className="bg-white p-2 rounded-xl border border-slate-100 shadow-sm text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer">
+                <History size={20} />
+              </div>
           </div>
         </div>
 
         {error && (
-          <div className="mb-6 bg-rose-950/20 p-4 rounded-lg border border-rose-500/20 flex items-center">
-             <AlertTriangle className="text-rose-400 mr-2.5 shrink-0" size={16} />
-             <p className="text-rose-300 text-xs font-medium">{error}</p>
+          <div className="mb-8 bg-red-50 p-4 rounded-xl border border-red-100 flex items-center">
+             <AlertTriangle className="text-red-500 mr-3" />
+             <p className="text-red-800 font-medium">{error}</p>
           </div>
         )}
 
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {[1, 2, 3].map(i => (
-              <div key={i} className="glass-card rounded-xl p-6 animate-pulse h-56">
-                <div className="h-3 bg-slate-800 rounded-full w-1/4 mb-4"></div>
-                <div className="h-6 bg-slate-900 rounded w-3/4 mb-3"></div>
-                <div className="h-3 bg-slate-900 rounded w-full mb-1"></div>
-                <div className="h-3 bg-slate-900 rounded w-5/6 mb-8"></div>
-                <div className="h-10 bg-slate-900 rounded-lg w-full mt-auto"></div>
+              <div key={i} className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 animate-pulse h-64">
+                <div className="h-4 bg-slate-100 rounded-full w-1/4 mb-6"></div>
+                <div className="h-8 bg-slate-50 rounded-xl w-3/4 mb-4"></div>
+                <div className="h-4 bg-slate-50 rounded-lg w-full mb-2"></div>
+                <div className="h-4 bg-slate-50 rounded-lg w-5/6 mb-12"></div>
+                <div className="h-14 bg-slate-100 rounded-2xl w-full mt-auto"></div>
               </div>
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {exams.length === 0 ? (
-               <div className="col-span-full py-16 text-center bg-slate-900/10 rounded-xl border border-dashed border-slate-850">
-                 <div className="w-12 h-12 bg-slate-900/40 rounded-lg flex items-center justify-center mx-auto mb-4 border border-slate-800">
-                    <BookOpen size={20} className="text-slate-500" />
+               <div className="col-span-full py-24 text-center text-slate-400 bg-white rounded-[40px] border border-dashed border-slate-200">
+                 <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <BookOpen size={40} className="text-slate-200" />
                  </div>
-                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Assessments Empty</p>
-                 <p className="text-[11px] text-slate-500 mt-1">No active exam channels assigned to this profile.</p>
+                 <p className="text-xl font-black uppercase tracking-widest leading-none">Vortex Status: Empty</p>
+                 <p className="text-sm font-medium mt-2">No active assessments found in your sectors.</p>
                </div>
             ) : (
               exams.map(exam => (
                 <div 
                   key={exam.id} 
-                  className={`glass-card rounded-xl p-6 border transition-all duration-300 flex flex-col group relative overflow-hidden ${
+                  className={`bg-white rounded-[32px] p-8 border transition-all duration-500 flex flex-col group relative overflow-hidden ${
                     exam.status === 'completed' 
-                    ? 'opacity-60 bg-slate-900/10' 
-                    : 'hover:border-indigo-500/50 hover:bg-slate-900/35 hover:-translate-y-1'
+                    ? 'border-slate-100 opacity-70 bg-slate-50 grayscale' 
+                    : 'border-slate-100 hover:border-indigo-500 hover:shadow-2xl hover:shadow-indigo-200/50 hover:-translate-y-2'
                   }`}
                 >
                   {exam.status !== 'completed' && (
-                    <div className="absolute top-0 right-0 px-2.5 py-1 bg-indigo-600/20 border-b border-l border-indigo-500/20 text-indigo-400 text-[8px] font-mono uppercase tracking-wider rounded-bl-lg">
-                      Secure Link
+                    <div className="absolute top-0 right-0 px-4 py-1.5 bg-indigo-600 text-white text-[10px] font-black uppercase tracking-widest rounded-bl-2xl opacity-0 group-hover:opacity-100 transition-opacity">
+                      Secure Session
                     </div>
                   )}
 
-                  <div className="flex justify-between items-start mb-4">
-                     <span className="text-[8px] font-mono text-indigo-400 uppercase tracking-wider bg-indigo-500/5 px-2 py-0.5 rounded border border-indigo-500/10">
-                        {exam.status === 'completed' ? 'Archived' : 'Active'}
+                  <div className="flex justify-between items-start mb-6">
+                     <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.3em] bg-indigo-50 px-3 py-1 rounded-full">
+                        {exam.status === 'completed' ? 'Redacted' : 'Active Channel'}
                      </span>
-                     {exam.status === 'completed' && <CheckCircle className="text-emerald-500" size={18} />}
+                     {exam.status === 'completed' && <CheckCircle className="text-emerald-500" size={24} />}
                   </div>
                   
-                  <h3 className="text-md font-semibold text-slate-200 mb-2 transition-colors uppercase tracking-tight">{exam.title}</h3>
-                  <p className="text-slate-400 text-[11px] leading-relaxed mb-6 line-clamp-3">
-                    {exam.description || 'Secure access protocols specified for this contest channel.'}
+                  <h3 className="text-2xl font-black text-slate-900 mb-3 group-hover:text-indigo-600 transition-colors uppercase leading-none">{exam.title}</h3>
+                  <p className="text-slate-500 text-sm font-medium mb-10 line-clamp-3 leading-relaxed">
+                    {exam.description || 'Access protocols not defined for this specific assessment tier.'}
                   </p>
                   
-                  <div className="mt-auto">
+                  <div className="mt-auto space-y-4">
                     {exam.status === 'completed' ? (
                       <button
                         onClick={() => setSelectedInspectContestId(exam.id)}
-                        className="w-full py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all flex justify-center items-center gap-1.5 active:scale-95"
+                        className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-slate-900 hover:bg-indigo-600 text-white flex justify-center items-center gap-2 active:scale-95 shadow-indigo-100"
                       >
-                        <Trophy size={12} className="text-indigo-400" /> Inspect Results
+                        <Trophy size={14} className="text-indigo-400" /> Inspect AI Grading
                       </button>
                     ) : (
                       <button
                         onClick={() => checkAndStartExam(exam.id)}
-                        className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all flex justify-center items-center gap-1.5 active:scale-95 shadow-sm shadow-indigo-950/20"
+                        className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-indigo-600 hover:bg-slate-900 text-white flex justify-center items-center gap-3 active:scale-95 group-hover:shadow-indigo-200"
                       >
-                        Establish Secure Link <ChevronRight size={12} />
+                        Establish Uplink <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
                       </button>
                     )}
                   </div>

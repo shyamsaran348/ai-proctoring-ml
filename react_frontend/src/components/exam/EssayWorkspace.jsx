@@ -82,7 +82,7 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
   ];
 
   return (
-    <div className="flex flex-col h-full bg-slate-900/30 rounded-xl overflow-hidden shadow-2xl border border-slate-800/80 text-white p-6 relative">
+    <div className="flex flex-col h-full bg-[#1e293b] rounded-3xl overflow-hidden shadow-2xl border border-slate-700/80 text-white p-6 relative">
       <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl -mr-32 -mt-32"></div>
 
       {/* Header */}
