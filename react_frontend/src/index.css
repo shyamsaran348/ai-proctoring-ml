@@ -162,3 +162,20 @@
 .page-transition {
   animation: fade-in 500ms both;
 }
+
+/* Proctor Telemetry Risk HUD Colors */
+.risk-safe {
+  background-color: rgba(16, 185, 129, 0.04);
+  border-color: rgba(16, 185, 129, 0.15) !important;
+  color: #34d399;
+}
+.risk-warning {
+  background-color: rgba(245, 158, 11, 0.04);
+  border-color: rgba(245, 158, 11, 0.15) !important;
+  color: #fbbf24;
+}
+.risk-danger {
+  background-color: rgba(239, 68, 68, 0.04);
+  border-color: rgba(239, 68, 68, 0.15) !important;
+  color: #f87171;
+}

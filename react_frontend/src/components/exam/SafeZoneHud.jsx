@@ -52,54 +52,54 @@ export default function SafeZoneHud({ riskScore, violationType, connected }) {
   const { class: hudClass, text, Icon } = hudState;
 
   return (
-    <div className="flex flex-col gap-4 w-full">
-        <div className={`flex items-center justify-between px-6 py-5 rounded-3xl border-2 ${hudClass} transition-all duration-500 shadow-2xl relative overflow-hidden backdrop-blur-sm group`}>
-           {/* Neural Background Pulse (Phase 19) */}
-           <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent opacity-20 group-hover:opacity-40 transition-opacity"></div>
+    <div className="flex flex-col gap-3 w-full">
+        <div className={`flex items-center justify-between px-5 py-4 rounded-xl border ${hudClass} transition-all duration-300 shadow-sm relative overflow-hidden backdrop-blur-sm group`}>
+           {/* Subtle Background Overlay */}
+           <div className="absolute inset-0 bg-gradient-to-r from-slate-900/10 to-transparent opacity-10"></div>
            
-           {/* Recovery Pulse (Phase 24) */}
+           {/* Recovery Pulse */}
            {isRecovering && (
-              <div className="absolute inset-0 bg-green-400/10 animate-pulse pointer-events-none"></div>
+              <div className="absolute inset-0 bg-emerald-500/5 animate-pulse pointer-events-none"></div>
            )}
-
-           <div className="flex items-center space-x-5 z-10 w-full">
+ 
+           <div className="flex items-center space-x-4 z-10 w-full">
               <div className="relative">
-                <div className={`p-3 bg-white/20 rounded-2xl shadow-inner transition-transform duration-500 ${riskScore >= 0.7 ? 'scale-110' : ''}`}>
-                    <Icon size={32} className={riskScore >= 0.7 ? 'animate-bounce text-white' : ''} />
+                <div className={`p-2 bg-slate-900/40 rounded-lg border border-current/10 transition-transform duration-300 ${riskScore >= 0.7 ? 'scale-105' : ''}`}>
+                    <Icon size={20} className={riskScore >= 0.7 ? 'text-rose-400' : ''} />
                 </div>
                 {isRecovering && (
-                   <div className="absolute -top-2 -right-2 bg-green-500 text-white p-1 rounded-full animate-bounce shadow-lg">
-                      <Zap size={12} fill="currentColor" />
+                   <div className="absolute -top-1 -right-1 bg-emerald-500 text-white p-0.5 rounded-full animate-bounce shadow">
+                      <Zap size={8} fill="currentColor" />
                    </div>
                 )}
               </div>
-
+ 
               <div className="flex-1">
-                 <h3 className="font-black text-xl leading-tight uppercase tracking-tighter italic">{text}</h3>
+                 <h3 className="font-semibold text-sm leading-tight tracking-wide text-slate-100 uppercase">{text}</h3>
                  
                  {hint && riskScore >= 0.3 ? (
-                   <p className="text-xs font-bold mt-1 text-current opacity-90 animate-pulse flex items-center gap-2">
-                     <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                   <p className="text-xs font-medium mt-0.5 text-amber-400 opacity-90 animate-pulse flex items-center gap-1.5">
+                     <span className="w-1 h-1 rounded-full bg-amber-400"></span>
                      {hint}
                    </p>
                  ) : (
-                   <div className="flex items-center gap-3 mt-1.5 min-w-[200px]">
-                      <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-80 border-r border-current/20 pr-3">
-                         {connected ? `Sentinel Fusion: ${(riskScore * 100).toFixed(1)}%` : 'Link Initializing...'}
+                   <div className="flex items-center gap-2.5 mt-0.5">
+                      <p className="text-[10px] font-mono tracking-wider opacity-60">
+                         {connected ? `Telemetry Risk: ${(riskScore * 100).toFixed(0)}%` : 'Link Initializing...'}
                       </p>
-                      <div className="flex items-center gap-1 opacity-70">
-                         <div className={`w-1 h-1 rounded-full ${connected ? 'bg-current animate-pulse' : 'bg-slate-400'}`}></div>
-                         <span className="text-[8px] font-black uppercase tracking-widest">7-Signal Array</span>
+                      <div className="flex items-center gap-1 opacity-50">
+                         <div className={`w-1 h-1 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></div>
+                         <span className="text-[9px] font-mono tracking-tight">TBIE Engine 7-Signals</span>
                       </div>
                    </div>
                  )}
               </div>
-
-              {/* Status Dots */}
-              <div className="flex space-x-1.5 opacity-90 ml-4 group-hover:scale-110 transition-transform">
-                 <div className={`w-2 h-6 rounded-full transition-all duration-500 ${riskScore < 0.3 && connected ? 'bg-current h-8' : 'bg-current opacity-30 shadow-sm'}`}></div>
-                 <div className={`w-2 h-6 rounded-full transition-all duration-500 ${riskScore >= 0.3 && riskScore < 0.7 && connected ? 'bg-current h-8 animate-pulse' : 'bg-current opacity-30'}`}></div>
-                 <div className={`w-2 h-6 rounded-full transition-all duration-500 ${riskScore >= 0.7 && connected ? 'bg-current h-8 animate-pulse shadow-[0_0_10px_currentColor]' : 'bg-current opacity-30'}`}></div>
+ 
+              {/* Dynamic Status Bars */}
+              <div className="flex space-x-1 opacity-80 ml-4">
+                 <div className={`w-1.5 h-4 rounded transition-all duration-300 ${riskScore < 0.3 && connected ? 'bg-emerald-500 h-6' : 'bg-slate-800 opacity-30'}`}></div>
+                 <div className={`w-1.5 h-4 rounded transition-all duration-300 ${riskScore >= 0.3 && riskScore < 0.7 && connected ? 'bg-amber-500 h-6 animate-pulse' : 'bg-slate-800 opacity-30'}`}></div>
+                 <div className={`w-1.5 h-4 rounded transition-all duration-300 ${riskScore >= 0.7 && connected ? 'bg-rose-500 h-6 animate-pulse' : 'bg-slate-800 opacity-30'}`}></div>
               </div>
            </div>
         </div>
