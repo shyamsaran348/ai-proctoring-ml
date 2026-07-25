@@ -110,6 +110,24 @@ class CodeExecutionView(View):
             return JsonResponse({'error': str(e)}, status=500)
 
     def execute_code(self, code, language, test_cases):
+        # Static Analysis Security Guard to prevent malicious system calls (RCE)
+        dangerous_keywords = [
+            'subprocess', 'os.system', 'os.popen', 'os.spawn', 'os.exec', 'os.fork',
+            'shutil.', 'sys.modules', 'importlib', 'tempfile', 'ctypes',
+            'system(', 'popen(', 'spawn(', 'fork(', 'exec(', 'eval(', 'execfile(',
+            'child_process', 'require("fs")', "require('fs')", 'require("child_process")', "require('child_process')",
+            'process.exit', 'process.kill', 'java.lang.Runtime', 'ProcessBuilder', 'FileInputStream', 'FileOutputStream'
+        ]
+        for kw in dangerous_keywords:
+            if kw in code:
+                return [{
+                    'input': '',
+                    'expected': '',
+                    'actual': f"Security Blocked: Restricted system call identifier '{kw}' detected.",
+                    'success': False,
+                    'error': True
+                }]
+
         lang = language.lower()
         if lang in ('javascript', 'js', 'node'):
             return self.execute_javascript(code, test_cases)
