@@ -1,6 +1,6 @@
 # Project Sentinel: AI-Proctoring Platform Context & Core Objectives
 
-This document outlines the detailed system objectives, core architecture, multi-modal machine learning signals, complete system feature set, and future roadmap. It is maintained in the root directory to provide team members or AI systems with complete context.
+This document outlines the detailed system objectives, core architecture, multi-modal machine learning signals, complete system feature set, IFFP-2024 proposal mappings, and future roadmap. It is maintained in the root directory to provide team members or AI systems with complete context.
 
 ---
 
@@ -54,7 +54,7 @@ Sentinel processes frames through seven distinct signal pathways:
 | :--- | :--- | :--- | :--- |
 | **UC1** | Identity Embedder | ResNet-50 | Calculates cosine similarity between live face and onboarding reference profile. |
 | **UC2** | Instability Tracker | LSTM | Monitors frame-to-frame coordinate volatility to detect sudden switches. |
-| **UC3** | Presence Sensor | Bounding Box Cascade | Detects missing faces or multi-face presence in the frame. |
+| **UC3** | Face Presence | Bounding Box Cascade | Detects missing faces or multi-face presence in the frame. |
 | **UC4** | Drift Detector | Baselines Offset | Measures physical offsets from the central camera anchor points. |
 | **UC5** | Gaze Tracker | GAM (Gaze Attention Model) | Infers eye looking angles to detect off-screen looking. |
 | **UC6** | Head Pose Estimator | HGDM (Head Gaze Decoupling) | Extracts Euler angles (yaw, pitch, roll) of head orientation. |
@@ -71,7 +71,7 @@ Sentinel processes frames through seven distinct signal pathways:
 2.  **Webcam MFA Face Verification:**
     *   Runs a ResNet similarity check against the master onboarding picture before initiating any exam, locking the entry gateway on mismatch.
 3.  **Modern Glassmorphic Tabbed Workspace:**
-    *   Allows seamless tab-switching between different assessment types: Coding IDE, Multiple-Choice Quiz Sheets, and Subjective Essay Writing blocks.
+    *   Allows seamless tab-switching between different assessment types: Coding IDE, Multiple-Choice Quiz Sheets, and Subjective Essay writing blocks.
 4.  **Sandbox Statically-Typed Coding IDE:**
     *   Supports programming in **C, C++, Java, JavaScript, and Python 3**.
     *   Equipped with a modern CodeMirror 6 code editor complete with syntax highlight groups, line numbering, and bracket matchers.
@@ -108,10 +108,31 @@ Sentinel processes frames through seven distinct signal pathways:
 
 ---
 
-## 5. Next Steps: AI Evaluation Roadmap
+## 5. Internally Funded Faculty Project Mappings (IFFP-2024)
+
+This software represents the complete working prototype of the IFFP-2024 proposal sponsored by the **SSN College of Engineering**.
+
+### A. Administrative Metadata
+*   **Project Title:** Artificial Intelligence based complete Examination Portal for Education System
+*   **Principal Investigator (PI):** Dr. M. Mohamed Iqbal, Assistant Professor (Grade 1), Information Technology, SSN College of Engineering
+*   **Co-Investigator (Co-PI):** Dr. N. Kalaichelvi, Assistant Professor (Grade 1), Information Technology, SSN College of Engineering
+*   **Approved Budget:** 2 Lakhs (covering GPU resource allocation, camera modules, headsets, and SCIE journal publication APCs)
+*   **Duration:** 24 Months
+
+### B. Core Novelty & Target Milestones
+1.  **AI Invigilation Platform:** The completed webcam face scan (UC1), Euler head orientation angles tracker (UC6), and pupil gaze vector tracker (UC5) satisfy the proposal's multi-modal motion tracking objective.
+2.  **Automatic Evaluation of Theory-Based Answer Scripts:**
+    *   *Vision:* Conduct and auto-grade written subjective exam sheets using OCR engines and Large Language Models.
+    *   *Implementation:* The codebase features the backend model `EssaySubmission` and view endpoint `/upload_essay/` configured to parse uploaded candidate PDFs.
+    *   *Current State:* Grading and criteria scoring are currently mock-evaluated on upload. The next developmental cycle will bind a real Python OCR engine (e.g. `pytesseract` or Python PDF text parser) to extract raw handwritten text, and feed it into Google's Gemini LLM API using a structured rubrics instruction prompt to generate live evaluations.
+
+---
+
+## 6. Next Steps: AI Evaluation Roadmap
 
 To finalize the platform for production, we need to address the following testing and calibration items:
 
 1.  **Threat Calibration (ROC-AUC Curves):** Run diagnostic scripts (`scripts/test_pipeline.py`, `scripts/check_drift.py`) on simulated datasets to find optimal classification risk thresholds.
-2.  **Concurrency Optimization:** Profile backend database locks under multiple concurrent student frame uploads.
-3.  **Local Webcam Rate Tuning:** Optimize frame capture intervals (currently at ~250ms) to ensure smooth browser rendering and network efficiency.
+2.  **Subjective Answer Pipeline Integration:** Transition the backend `/upload_essay/` endpoint from mock metrics to live text-extraction and Gemini API evaluations.
+3.  **Concurrency Optimization:** Profile backend database locks under multiple concurrent student frame uploads.
+4.  **Local Webcam Rate Tuning:** Optimize frame capture intervals (currently at ~250ms) to ensure smooth browser rendering and network efficiency.
