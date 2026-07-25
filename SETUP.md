@@ -58,7 +58,7 @@ The project uses SQLite by default, making setup seamless without requiring an e
 
 ```bash
 # Navigate to the Django root
-cd legacy_system
+cd django_backend
 
 # Create database tables
 python manage.py makemigrations
@@ -94,8 +94,8 @@ python manage.py runserver 0.0.0.0:8000
 
 ## Troubleshooting
 - **No Webcam Detected:** Ensure no other application (like Zoom) is holding an exclusive lock on the camera.
-- **IndentationError / Import Errors:** Ensure the `PYTHONPATH` includes the `legacy_system` directory if you are running test scripts outside `manage.py`.
+- **IndentationError / Import Errors:** Ensure the `PYTHONPATH` includes the `django_backend` directory if you are running test scripts outside `manage.py`.
 ```bash
 export DJANGO_SETTINGS_MODULE=coding_exam_system.settings
-export PYTHONPATH=$PYTHONPATH:$(pwd)/legacy_system
+export PYTHONPATH=$PYTHONPATH:$(pwd)/django_backend
 ```

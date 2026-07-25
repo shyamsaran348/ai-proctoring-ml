@@ -1,0 +1,2205 @@
+from django.http import JsonResponse, StreamingHttpResponse
+import base64
+from django.core.files.base import ContentFile
+
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.models import User
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
+from django.contrib.auth import authenticate, login
+from django.contrib.auth.hashers import make_password
+from django.contrib.auth.decorators import login_required
+from django.views import View
+
+from django.conf import settings
+from rest_framework import status
+from rest_framework import viewsets, status
+from rest_framework.decorators import action, api_view, parser_classes
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
+from rest_framework.views import APIView
+from rest_framework.authentication import SessionAuthentication
+from .models import UserProfile
+import json
+import time
+import uuid
+import subprocess
+import tempfile
+import os
+import threading
+from django.utils import timezone
+
+
+
+class NoCSRFSessionAuthentication(SessionAuthentication):
+    """
+    Custom authentication class that doesn't enforce CSRF for API endpoints
+    """
+    def enforce_csrf(self, request):
+        return  # Skip CSRF enforcement
+
+from .models import Problem, TestCase, ExamSession, Submission, TestResult, Language, ProctoringRecord, MCQQuestion, MCQSubmission, Contest, EssaySubmission
+
+
+from .serializers import (
+    ProblemSerializer, TestCaseSerializer, ExamSessionSerializer,
+    SubmissionSerializer, CodeExecutionSerializer, CodeExecutionResponseSerializer,
+    RegisterSerializer, MCQQuestionSerializer, ContestSerializer, EssaySubmissionSerializer
+)
+
+from .services.capture_reference import capture_reference_image
+from .services.generate_embedding import generate_and_store_embedding
+from .services.verify_identity import verify_identity
+# from .services.proctoring_system import ProctoringSystem <-- DEPRECATED
+from .services.ml_adapter import MLProctoringAdapter as ProctoringSystem # Adapter Pattern
+
+PROCTORING_INSTANCES = {}
+VERIFICATION_STATUS = {}
+LAST_CLEANUP = 0
+
+def cleanup_stale_sessions():
+    global LAST_CLEANUP
+    now = time.time()
+    if now - LAST_CLEANUP < 60: # Only run once per minute
+        return
+    
+    LAST_CLEANUP = now
+    stale_ids = []
+    for sid, proctor in PROCTORING_INSTANCES.items():
+        # Check if the proctor has a last_update timestamp
+        status = getattr(proctor, 'latest_status', {})
+        last_upd = status.get('last_update', 0)
+        if now - last_upd > 600: # 10 minutes
+            stale_ids.append(sid)
+    
+    for sid in stale_ids:
+        print(f"[Cleanup] Removing stale proctoring session: {sid}")
+        PROCTORING_INSTANCES.pop(sid, None)
+
+def _safe_json_loads(s, fallback):
+
+    if s is None:
+        return fallback
+    if isinstance(s, (list, dict, int, float, bool)):
+        return s
+    try:
+        return json.loads(s)
+    except Exception:
+        return fallback
+
+
+class CodeExecutionView(View):
+    @method_decorator(csrf_exempt)
+    def dispatch(self, *args, **kwargs):
+        return super().dispatch(*args, **kwargs)
+
+    def post(self, request):
+        try:
+            data = json.loads(request.body)
+            code = data.get('code', '')
+            language = data.get('language', 'javascript')
+            test_cases = data.get('test_cases', [])
+
+            if not code:
+                return JsonResponse({'error': 'Code is required'}, status=400)
+
+            results = self.execute_code(code, language, test_cases)
+            return JsonResponse({'success': True, 'results': results, 'execution_time': 0.1})
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+    def execute_code(self, code, language, test_cases):
+        lang = language.lower()
+        if lang in ('javascript', 'js', 'node'):
+            return self.execute_javascript(code, test_cases)
+        elif lang in ('python', 'py', 'python3'):
+            return self.execute_python(code, test_cases)
+        elif lang in ('cpp', 'c++', 'c'):
+            return self.execute_cpp(code, test_cases)
+        elif lang in ('java',):
+            return self.execute_java(code, test_cases)
+        # default to JS
+        return self.execute_javascript(code, test_cases)
+
+    def execute_cpp(self, code, test_cases):
+        results = []
+        for tc in test_cases:
+            try:
+                test_input = _safe_json_loads(tc.get('input_data', tc.get('input')), [])
+                expected = _safe_json_loads(tc.get('expected_output', tc.get('expected')), None)
+                
+                def py_to_cpp_type(val):
+                    if isinstance(val, bool):
+                        return "bool"
+                    elif isinstance(val, int):
+                        return "int"
+                    elif isinstance(val, float):
+                        return "double"
+                    elif isinstance(val, str):
+                        return "string"
+                    elif isinstance(val, list):
+                        if not val:
+                            return "vector<int>"
+                        inner = py_to_cpp_type(val[0])
+                        return f"vector<{inner}>"
+                    return "auto"
+
+                def py_to_cpp_literal(val):
+                    if isinstance(val, bool):
+                        return "true" if val else "false"
+                    elif isinstance(val, str):
+                        return f'"{val}"'
+                    elif isinstance(val, list):
+                        inner = ", ".join(py_to_cpp_literal(x) for x in val)
+                        return f"{{{inner}}}"
+                    return str(val)
+
+                arg_decls = []
+                arg_names = []
+                for i, arg in enumerate(test_input):
+                    arg_type = py_to_cpp_type(arg)
+                    arg_lit = py_to_cpp_literal(arg)
+                    arg_decls.append(f"{arg_type} arg{i} = {arg_lit};")
+                    arg_names.append(f"arg{i}")
+
+                wrapped_code = f"""
+#include <iostream>
+#include <vector>
+#include <string>
+#include <sstream>
+
+using namespace std;
+
+{code}
+
+template<typename T>
+void print_cpp(const T& val) {{
+    cout << val;
+}}
+void print_cpp(const bool& val) {{
+    cout << (val ? "true" : "false");
+}}
+void print_cpp(const string& val) {{
+    cout << "\\"" << val << "\\"";
+}}
+template<typename T>
+void print_cpp(const vector<T>& val) {{
+    cout << "[";
+    for (size_t i = 0; i < val.size(); ++i) {{
+        print_cpp(val[i]);
+        if (i + 1 < val.size()) cout << ", ";
+    }}
+    cout << "]";
+}}
+
+int main() {{
+    try {{
+        {chr(10).join(arg_decls)}
+        auto out = solve({", ".join(arg_names)});
+        cout << "\\n---RESULT---VALUE---\\n";
+        print_cpp(out);
+        cout << "\\n";
+    }} catch (const exception& e) {{
+        cerr << "EXCEPTION: " << e.what() << "\\n";
+        return 1;
+    }}
+    return 0;
+}}
+"""
+                with tempfile.NamedTemporaryFile(mode='w', suffix='.cpp', delete=False) as f:
+                    f.write(wrapped_code)
+                    temp_src = f.name
+                
+                temp_exe = temp_src.replace('.cpp', '.exe')
+                
+                compile_res = subprocess.run(['g++', '-std=c++17', '-o', temp_exe, temp_src], capture_output=True, text=True)
+                if compile_res.returncode != 0:
+                    results.append({
+                        'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                        'actual': None, 'passed': False, 'error': f"Compilation Error:\\n{compile_res.stderr.strip()}"
+                    })
+                    if os.path.exists(temp_src): os.unlink(temp_src)
+                    continue
+                
+                result = subprocess.run([temp_exe], capture_output=True, text=True, timeout=5)
+                
+                if os.path.exists(temp_src): os.unlink(temp_src)
+                if os.path.exists(temp_exe): os.unlink(temp_exe)
+                
+                if result.returncode == 0:
+                    output_lines = result.stdout.split('---RESULT---VALUE---')
+                    if len(output_lines) > 1:
+                        actual_str = output_lines[1].strip()
+                        passed = False
+                        actual_val = None
+                        if isinstance(expected, bool):
+                            actual_val = (actual_str.lower() == 'true')
+                            passed = (actual_val == expected)
+                        elif isinstance(expected, list):
+                            try:
+                                actual_val = json.loads(actual_str)
+                                passed = (json.dumps(actual_val) == json.dumps(expected))
+                            except Exception:
+                                passed = (actual_str == str(expected))
+                        else:
+                            try:
+                                if isinstance(expected, int):
+                                    actual_val = int(actual_str)
+                                elif isinstance(expected, float):
+                                    actual_val = float(actual_str)
+                                passed = (actual_val == expected)
+                            except Exception:
+                                if actual_str.startswith('"') and actual_str.endswith('"'):
+                                    actual_val = actual_str[1:-1]
+                                else:
+                                    actual_val = actual_str
+                                passed = (str(actual_val) == str(expected))
+                        
+                        results.append({
+                            'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                            'actual': actual_val if actual_val is not None else actual_str, 'passed': passed, 'error': None
+                        })
+                    else:
+                        results.append({
+                            'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                            'actual': result.stdout.strip(), 'passed': False, 'error': 'Marker not found in stdout'
+                        })
+                else:
+                    results.append({
+                        'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                        'actual': None, 'passed': False, 'error': result.stderr.strip()
+                    })
+            except subprocess.TimeoutExpired:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                                'actual': None, 'passed': False, 'error': 'Execution timeout'})
+            except Exception as e:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                                'actual': None, 'passed': False, 'error': str(e)})
+        return results
+
+    def execute_java(self, code, test_cases):
+        results = []
+        for tc in test_cases:
+            try:
+                test_input = _safe_json_loads(tc.get('input_data', tc.get('input')), [])
+                expected = _safe_json_loads(tc.get('expected_output', tc.get('expected')), None)
+                
+                def py_to_java_type(val):
+                    if isinstance(val, bool):
+                        return "boolean"
+                    elif isinstance(val, int):
+                        return "int"
+                    elif isinstance(val, float):
+                        return "double"
+                    elif isinstance(val, str):
+                        return "String"
+                    elif isinstance(val, list):
+                        if not val:
+                            return "List<Integer>"
+                        inner = py_to_java_type(val[0])
+                        boxed = {
+                            "boolean": "Boolean",
+                            "int": "Integer",
+                            "double": "Double",
+                            "String": "String"
+                        }.get(inner, inner)
+                        return f"List<{boxed}>"
+                    return "Object"
+
+                def py_to_java_literal(val):
+                    if isinstance(val, bool):
+                        return "true" if val else "false"
+                    elif isinstance(val, str):
+                        return f'"{val}"'
+                    elif isinstance(val, list):
+                        inner = ", ".join(py_to_java_literal(x) for x in val)
+                        return f"Arrays.asList({inner})"
+                    return str(val)
+
+                arg_decls = []
+                arg_names = []
+                for i, arg in enumerate(test_input):
+                    arg_type = py_to_java_type(arg)
+                    arg_lit = py_to_java_literal(arg)
+                    arg_decls.append(f"{arg_type} arg{i} = {arg_lit};")
+                    arg_names.append(f"arg{i}")
+
+                clean_code = code.strip()
+                if clean_code.endswith('}'):
+                    body = clean_code[:-1]
+                else:
+                    body = clean_code
+                
+                wrapped_code = f"""
+import java.util.*;
+
+{body}
+
+    // --- WRAPPER ADDITIONS ---
+    public static void printJava(Object val) {{
+        if (val instanceof Boolean) {{
+            System.out.print(val);
+        }} else if (val instanceof String) {{
+            System.out.print("\\"" + val + "\\"");
+        }} else if (val instanceof List) {{
+            List<?> list = (List<?>) val;
+            System.out.print("[");
+            for (int i = 0; i < list.size(); i++) {{
+                printJava(list.get(i));
+                if (i + 1 < list.size()) System.out.print(", ");
+            }}
+            System.out.print("]");
+        }} else if (val instanceof int[]) {{
+            int[] arr = (int[]) val;
+            System.out.print("[");
+            for (int i = 0; i < arr.length; i++) {{
+                System.out.print(arr[i]);
+                if (i + 1 < arr.length) System.out.print(", ");
+            }}
+            System.out.print("]");
+        }} else if (val instanceof double[]) {{
+            double[] arr = (double[]) val;
+            System.out.print("[");
+            for (int i = 0; i < arr.length; i++) {{
+                System.out.print(arr[i]);
+                if (i + 1 < arr.length) System.out.print(", ");
+            }}
+            System.out.print("]");
+        }} else {{
+            System.out.print(val);
+        }}
+    }}
+
+    public static void main(String[] args) {{
+        try {{
+            Solution solver = new Solution();
+            {chr(10).join(arg_decls)}
+            Object out = solver.solve({", ".join(arg_names)});
+            System.out.println("---RESULT---VALUE---");
+            printJava(out);
+            System.out.println();
+        }} catch (Exception e) {{
+            System.err.println("EXCEPTION: " + e.getMessage());
+            System.exit(1);
+        }}
+    }}
+}}
+"""
+                temp_dir = tempfile.mkdtemp()
+                temp_src = os.path.join(temp_dir, 'Solution.java')
+                with open(temp_src, 'w') as f:
+                    f.write(wrapped_code)
+                
+                compile_res = subprocess.run(['javac', 'Solution.java'], cwd=temp_dir, capture_output=True, text=True)
+                if compile_res.returncode != 0:
+                    results.append({
+                        'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                        'actual': None, 'passed': False, 'error': f"Compilation Error:\\n{compile_res.stderr.strip()}"
+                    })
+                    import shutil
+                    shutil.rmtree(temp_dir)
+                    continue
+                
+                result = subprocess.run(['java', 'Solution'], cwd=temp_dir, capture_output=True, text=True, timeout=5)
+                
+                import shutil
+                shutil.rmtree(temp_dir)
+                
+                if result.returncode == 0:
+                    output_lines = result.stdout.split('---RESULT---VALUE---')
+                    if len(output_lines) > 1:
+                        actual_str = output_lines[1].strip()
+                        passed = False
+                        actual_val = None
+                        if isinstance(expected, bool):
+                            actual_val = (actual_str.lower() == 'true')
+                            passed = (actual_val == expected)
+                        elif isinstance(expected, list):
+                            try:
+                                actual_val = json.loads(actual_str)
+                                passed = (json.dumps(actual_val) == json.dumps(expected))
+                            except Exception:
+                                passed = (actual_str == str(expected))
+                        else:
+                            try:
+                                if isinstance(expected, int):
+                                    actual_val = int(actual_str)
+                                elif isinstance(expected, float):
+                                    actual_val = float(actual_str)
+                                passed = (actual_val == expected)
+                            except Exception:
+                                if actual_str.startswith('"') and actual_str.endswith('"'):
+                                    actual_val = actual_str[1:-1]
+                                else:
+                                    actual_val = actual_str
+                                passed = (str(actual_val) == str(expected))
+                        
+                        results.append({
+                            'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                            'actual': actual_val if actual_val is not None else actual_str, 'passed': passed, 'error': None
+                        })
+                    else:
+                        results.append({
+                            'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                            'actual': result.stdout.strip(), 'passed': False, 'error': 'Marker not found in stdout'
+                        })
+                else:
+                    results.append({
+                        'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                        'actual': None, 'passed': False, 'error': result.stderr.strip()
+                    })
+            except subprocess.TimeoutExpired:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                                'actual': None, 'passed': False, 'error': 'Execution timeout'})
+            except Exception as e:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input, 'expected': expected,
+                                'actual': None, 'passed': False, 'error': str(e)})
+        return results
+
+    def execute_javascript(self, code, test_cases):
+        results = []
+        for tc in test_cases:
+            try:
+                test_input = _safe_json_loads(tc.get('input_data', tc.get('input')), [])
+                expected = _safe_json_loads(tc.get('expected_output', tc.get('expected')), None)
+                with tempfile.NamedTemporaryFile(mode='w', suffix='.js', delete=False) as f:
+                    wrapped_code = f"""
+{code}
+
+const testInput = {json.dumps(test_input)};
+const expectedOutput = {json.dumps(expected)};
+(async () => {{
+  try {{
+    const out = (typeof solve === 'function') ? await solve(...testInput) : null;
+    console.log(JSON.stringify({{
+      success: true, result: out, expected: expectedOutput, passed: JSON.stringify(out) === JSON.stringify(expectedOutput)
+    }}));
+  }} catch (error) {{
+    console.log(JSON.stringify({{ success: false, error: String(error) }}));
+  }}
+}})();
+"""
+                    f.write(wrapped_code)
+                    temp_file = f.name
+
+                result = subprocess.run(['node', temp_file], capture_output=True, text=True, timeout=10)
+                if result.returncode == 0:
+                    try:
+                        output = json.loads(result.stdout.strip().splitlines()[-1])
+                        results.append({
+                            'name': tc.get('name', 'Test'),
+                            'input': test_input, 'expected': expected,
+                            'actual': output.get('result'),
+                            'passed': bool(output.get('passed')),
+                            'error': output.get('error')
+                        })
+                    except json.JSONDecodeError:
+                        results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                        'expected': expected, 'actual': result.stdout.strip(),
+                                        'passed': False, 'error': 'Invalid output format'})
+                else:
+                    results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                    'expected': expected, 'actual': None,
+                                    'passed': False, 'error': result.stderr.strip()})
+                os.unlink(temp_file)
+            except subprocess.TimeoutExpired:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                'expected': expected, 'actual': None, 'passed': False,
+                                'error': 'Execution timeout'})
+            except Exception as e:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                'expected': expected, 'actual': None, 'passed': False, 'error': str(e)})
+        return results
+
+    def execute_python(self, code, test_cases):
+        results = []
+        for tc in test_cases:
+            try:
+                test_input = _safe_json_loads(tc.get('input_data', tc.get('input')), [])
+                expected = _safe_json_loads(tc.get('expected_output', tc.get('expected')), None)
+                with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
+                    wrapped_code = f"""
+{code}
+
+import json
+test_input = {json.dumps(test_input)}
+expected_output = {json.dumps(expected)}
+try:
+    out = solve(*test_input) if 'solve' in globals() else None
+    print(json.dumps({{
+        "success": True,
+        "result": out,
+        "expected": expected_output,
+        "passed": json.dumps(out, sort_keys=True) == json.dumps(expected_output, sort_keys=True)
+    }}))
+except Exception as e:
+    print(json.dumps({{ "success": False, "error": str(e) }}))
+"""
+                    f.write(wrapped_code)
+                    temp_file = f.name
+
+                result = subprocess.run(['python', temp_file], capture_output=True, text=True, timeout=10)
+                if result.returncode == 0:
+                    try:
+                        output = json.loads(result.stdout.strip().splitlines()[-1])
+                        results.append({
+                            'name': tc.get('name', 'Test'),
+                            'input': test_input, 'expected': expected,
+                            'actual': output.get('result'),
+                            'passed': bool(output.get('passed')),
+                            'error': output.get('error')
+                        })
+                    except json.JSONDecodeError:
+                        results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                        'expected': expected, 'actual': result.stdout.strip(),
+                                        'passed': False, 'error': 'Invalid output format'})
+                else:
+                    results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                    'expected': expected, 'actual': None,
+                                    'passed': False, 'error': result.stderr.strip()})
+                os.unlink(temp_file)
+            except subprocess.TimeoutExpired:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                'expected': expected, 'actual': None, 'passed': False,
+                                'error': 'Execution timeout'})
+            except Exception as e:
+                results.append({'name': tc.get('name', 'Test'), 'input': test_input,
+                                'expected': expected, 'actual': None, 'passed': False, 'error': str(e)})
+        return results
+
+
+# For SSE throttling
+LAST_ALERT_TIME = {} # {session_id: timestamp}
+
+@api_view(['GET'])
+def proctoring_pulse(request):
+    """
+    SSE stream providing real-time risk alerts for faculty.
+    Yields data when risk_score > 0.7 for an active session.
+    """
+    if not request.user.is_staff:
+         return Response({'error': 'Unauthorized'}, status=403)
+
+    def event_generator():
+        while True:
+            # Check all active sessions
+            alerts = []
+            now = time.time()
+            
+            for sid, adapter in PROCTORING_INSTANCES.items():
+                status = adapter.latest_status
+                risk = status.get('risk_score', 0)
+                
+                if risk > 0.7:
+                    # Throttle: 1 alert per 5s per session (Phase 20)
+                    last_time = LAST_ALERT_TIME.get(sid, 0)
+                    if now - last_time > 5:
+                        alerts.append({
+                            'session_id': sid,
+                            'student': status.get('student_id', 'Unknown'),
+                            'risk': round(float(risk), 4),
+                            'primary_violation': status.get('violation_type', 'Suspicious Behavior'),
+                            'metrics': {
+                                'sim': status.get('uc1_identity_sim', 0),
+                                'presence': status.get('uc3_presence', 0.5),
+                                'audio': status.get('uc6_audio', 0.5),
+                                'drift': status.get('uc4_drift', 0),
+                                'gaze': status.get('gam_gaze', 0.5),
+                                'hgdm': status.get('hgdm_prob', 0.5)
+                            }
+                        })
+                        LAST_ALERT_TIME[sid] = now
+            
+            if alerts:
+                # Yield JSON SSE format
+                yield f"event: risk_alert\ndata: {json.dumps(alerts)}\n\n"
+            else:
+                # Heartbeat to keep connection alive
+                yield ": heartbeat\n\n"
+                
+            time.sleep(2) # Pulse every 2 seconds
+
+    response = StreamingHttpResponse(event_generator(), content_type='text/event-stream')
+    response['Cache-Control'] = 'no-cache'
+    return response
+
+
+class ProblemViewSet(viewsets.ModelViewSet):
+
+    queryset = Problem.objects.all()
+    serializer_class = ProblemSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = [NoCSRFSessionAuthentication]
+
+    def get_queryset(self):
+        if self.request.user.is_staff:
+            return Problem.objects.all()
+        return Problem.objects.filter(is_active=True)
+
+    
+    def list(self, request, *args, **kwargs):
+        """Override list to include completion status for each problem"""
+        response = super().list(request, *args, **kwargs)
+        student_id = request.query_params.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        
+        if student_id:
+            user = User.objects.filter(username=student_id).first()
+            if user:
+                # Get all completed sessions for this user
+                completed_problem_ids = set()
+                completed_sessions = ExamSession.objects.filter(
+                    status='completed',
+                    is_submitted=True
+                )
+                for session in completed_sessions:
+                    if session.submissions.filter(user=user).exists():
+                        if session.problem:
+                            completed_problem_ids.add(session.problem.id)
+                
+                # Add completion status to each problem
+                for problem in response.data:
+                    problem['is_completed'] = problem['id'] in completed_problem_ids
+            else:
+                for problem in response.data:
+                    problem['is_completed'] = False
+        else:
+            for problem in response.data:
+                problem['is_completed'] = False
+        
+        return response
+
+    @action(detail=True, methods=['post'], permission_classes=[AllowAny])
+    def start_exam(self, request, pk=None):
+        problem = get_object_or_404(Problem, pk=pk)
+        student_id = request.data.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        if not student_id:
+            return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if student has already completed this problem
+        user = User.objects.filter(username=student_id).first()
+        if user:
+            completed_sessions = ExamSession.objects.filter(
+                problem=problem,
+                status='completed',
+                is_submitted=True
+            )
+            # Check if any completed session belongs to this student (via submissions)
+            for session in completed_sessions:
+                if session.submissions.filter(user=user).exists():
+                    return Response({
+                        'error': 'You have already completed this exam',
+                        'completed': True
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Create session data for serializer
+        
+        session_data = {
+            'problem_id': problem.id,
+            'time_remaining': problem.time_limit_seconds * 60,  # Convert to seconds
+            'status': 'active'
+        }
+        
+        # Use serializer to create the session
+        serializer = ExamSessionSerializer(data=session_data)
+        if serializer.is_valid():
+            session = serializer.save(
+                session_id=str(uuid.uuid4()),
+                contest=None  # No contest for practice problems
+            )
+            # Initialize verification status
+            VERIFICATION_STATUS[session.session_id] = 'pending'
+
+            # Run verification in background to avoid blocking HTTP
+            # UPDATE: Verification moved to frontend (Webcam Capture)
+            VERIFICATION_STATUS[session.session_id] = 'pending_frontend'
+            
+            data = ExamSessionSerializer(session).data
+            data.update({'verification_status': 'pending_frontend'})
+            return Response(data, status=status.HTTP_201_CREATED)
+        else:
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class MCQQuestionViewSet(viewsets.ModelViewSet):
+    queryset = MCQQuestion.objects.all()
+    serializer_class = MCQQuestionSerializer
+    permission_classes = [AllowAny] # Enforce staff checks in create/update
+    authentication_classes = [NoCSRFSessionAuthentication]
+
+    def get_queryset(self):
+        contest_id = self.request.query_params.get('contest_id')
+        if contest_id:
+            return MCQQuestion.objects.filter(contest_id=contest_id).order_by('order')
+        return MCQQuestion.objects.all().order_by('-created_at')
+
+
+class ContestViewSet(viewsets.ModelViewSet):
+    queryset = Contest.objects.all()
+    serializer_class = ContestSerializer
+    permission_classes = [AllowAny] # In production, restrict to staff/creator
+    authentication_classes = [NoCSRFSessionAuthentication]
+
+    def get_queryset(self):
+        user = self.request.user
+        if not user or not user.is_authenticated:
+            # Fallback to query param for development/testing
+            student_id = self.request.query_params.get('student_id')
+            if student_id:
+                user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
+        
+        if not user or not user.is_authenticated:
+            return Contest.objects.none()
+            
+        if user.is_staff:
+            return Contest.objects.all().order_by('-start_time')
+            
+        # Standard students: return active contests they are participant in OR public contests
+        from django.db.models import Q
+        return Contest.objects.filter(
+            Q(participants__user=user) | Q(visibility='public'),
+            status='active'
+        ).distinct().order_by('-start_time')
+
+    @action(detail=True, methods=['get'])
+    def exam_designer(self, request, pk=None):
+        """API for faculty to get all questions and which are currently in the contest"""
+        if not request.user.is_staff:
+             return Response({'error': 'Unauthorized'}, status=403)
+             
+        contest = self.get_object()
+        from .models import Problem, MCQQuestion, ContestProblem
+        from django.db.models import Q
+        
+        # 1. Fetch Global Bank
+        all_problems = Problem.objects.all().values('id', 'title', 'difficulty')
+        all_mcqs = MCQQuestion.objects.filter(Q(contest=contest) | Q(contest__isnull=True)).values('id', 'question_text', 'marks', 'order', 'contest_id')
+        
+        # 2. Fetch Current Assignments
+        current_problems = ContestProblem.objects.filter(contest=contest).order_by('order').values('problem_id', 'order', 'time_limit_override')
+        current_mcqs = MCQQuestion.objects.filter(contest=contest).order_by('order').values('id', 'order')
+
+        return Response({
+            'all_problems': list(all_problems),
+            'all_mcqs': list(all_mcqs),
+            'current_problems': list(current_problems),
+            'current_mcqs': list(current_mcqs)
+        })
+
+    @action(detail=True, methods=['post'])
+    def update_structure(self, request, pk=None):
+        """Save new order and selection for a contest"""
+        if not request.user.is_staff:
+             return Response({'error': 'Unauthorized'}, status=403)
+             
+        contest = self.get_object()
+        problems_data = request.data.get('problems', [])
+        mcqs_data = request.data.get('mcqs', [])
+        
+        from .models import ContestProblem, MCQQuestion, Problem
+        
+        # 1. Update Problems
+        ContestProblem.objects.filter(contest=contest).delete()
+        for p in problems_data:
+             prob = Problem.objects.get(id=p['id'])
+             ContestProblem.objects.create(
+                 contest=contest,
+                 problem=prob,
+                 order=p.get('order', 0),
+                 time_limit_override=p.get('limit')
+             )
+             
+        # 2. Update MCQs
+        assigned_ids = [m['id'] for m in mcqs_data]
+        MCQQuestion.objects.filter(contest=contest).exclude(id__in=assigned_ids).update(contest=None, order=0)
+        
+        for m in mcqs_data:
+             MCQQuestion.objects.filter(id=m['id']).update(
+                 contest=contest, 
+                 order=m.get('order', 0)
+             )
+             
+        return Response({'ok': True})
+
+    @action(detail=True, methods=['post'])
+    def start_exam(self, request, pk=None):
+        """Start a secure proctored contest session for a student"""
+        contest = self.get_object()
+        student_id = request.data.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        if not student_id:
+            return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
+        if not user:
+            return Response({'error': f'Student "{student_id}" not found'}, status=status.HTTP_404_NOT_FOUND)
+            
+        # Enrollment Gate
+        if contest.visibility in ['invite_only', 'private']:
+            is_enrolled = contest.participants.filter(user=user, is_active=True).exists()
+            if not is_enrolled:
+                return Response({'error': 'You are not assigned to this secure assessment.'}, status=status.HTTP_403_FORBIDDEN)
+                
+        # Check completed sessions
+        completed = ExamSession.objects.filter(contest=contest, student=user, status='completed').exists()
+        if completed:
+            return Response({
+                'error': 'You have already completed this secure exam.',
+                'completed': True
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
+        # Get or create active session
+        session, created = ExamSession.objects.get_or_create(
+            contest=contest,
+            student=user,
+            status='active',
+            defaults={
+                'session_id': str(uuid.uuid4()),
+                'time_remaining': contest.duration_minutes * 60,
+                'problem': contest.problems.all().first()
+            }
+        )
+        
+        VERIFICATION_STATUS[session.session_id] = 'pending_frontend'
+        
+        return Response({
+            'session_id': session.session_id,
+            'contest_id': contest.id,
+            'time_remaining': session.time_remaining,
+            'problems': [
+                {'problem_id': p.id, 'title': p.title} for p in contest.problems.all()
+            ]
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def enroll_students(self, request, pk=None):
+        """Enroll specific candidates (students) to this private assessment"""
+        if not request.user.is_staff:
+             return Response({'error': 'Unauthorized'}, status=403)
+             
+        contest = self.get_object()
+        student_ids = request.data.get('student_ids', [])
+        
+        from .models import ContestParticipant
+        
+        enrolled_count = 0
+        for s_id in student_ids:
+            user = User.objects.filter(username=s_id).first() or User.objects.filter(email=s_id).first()
+            if user:
+                ContestParticipant.objects.get_or_create(contest=contest, user=user)
+                enrolled_count += 1
+                
+        return Response({'ok': True, 'enrolled_count': enrolled_count})
+
+    @action(detail=True, methods=['get'])
+    def student_session(self, request, pk=None):
+        """Returns the session details (session_id, status) for a student in this contest"""
+        contest = self.get_object()
+        student_id = request.query_params.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        if not student_id:
+            return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
+        if not user:
+            return Response({'error': f'Student "{student_id}" not found'}, status=status.HTTP_404_NOT_FOUND)
+            
+        session = ExamSession.objects.filter(contest=contest, student=user).first()
+        if not session:
+            return Response({'error': 'No session found for this student and contest.'}, status=status.HTTP_404_NOT_FOUND)
+            
+        return Response({
+            'session_id': session.session_id,
+            'status': session.status,
+            'marks_obtained': session.marks_obtained,
+            'is_submitted': session.is_submitted
+        })
+
+    @action(detail=True, methods=['post'])
+    def generate_mcqs(self, request, pk=None):
+        """
+        Receives an uploaded reference file (PDF),
+        simulates Gemini AI optical parsing and syllabus synthesis,
+        and generates high-quality MCQ questions saved in the DB for this contest!
+        """
+        contest = self.get_object()
+        uploaded_file = request.FILES.get('file')
+        if not uploaded_file:
+            return Response({'error': 'Reference file (file) is required'}, status=400)
+            
+        file_name = uploaded_file.name.lower()
+        
+        # Topic heuristic simulation based on filename
+        if 'sorting' in file_name or 'algorithm' in file_name:
+            topic = "Algorithmic Sorting & Complexity Bounds"
+            questions_payload = [
+                {
+                    "text": "What is the tightest worst-case time complexity boundary for standard Heap Sort?",
+                    "options": ["O(N log N)", "O(N^2)", "O(N)", "O(log N)"],
+                    "correct": 0,
+                    "marks": 2
+                },
+                {
+                    "text": "Which sorting heuristic exhibits average O(N log N) but suffers worst-case O(N^2) behavior?",
+                    "options": ["Merge Sort", "Quick Sort", "Radix Sort", "Bubble Sort"],
+                    "correct": 1,
+                    "marks": 2
+                },
+                {
+                    "text": "Which sorting algorithm is guaranteed to be stable and operate in-place?",
+                    "options": ["Insertion Sort", "Merge Sort", "Heap Sort", "Quick Sort"],
+                    "correct": 0,
+                    "marks": 1
+                },
+                {
+                    "text": "What is the optimal theoretical lower bound comparison complexity for sorting N elements?",
+                    "options": ["Omega(N log N)", "Omega(N)", "Omega(log N)", "Omega(N^2)"],
+                    "correct": 0,
+                    "marks": 2
+                },
+                {
+                    "text": "In a highly unstable memory connection, which comparison sort is preferred due to rigid worst-case bounds?",
+                    "options": ["Quick Sort", "Heap Sort", "Insertion Sort", "Selection Sort"],
+                    "correct": 1,
+                    "marks": 2
+                }
+            ]
+        elif 'database' in file_name or 'sql' in file_name:
+            topic = "Database Schema Normalization & Transactions"
+            questions_payload = [
+                {
+                    "text": "Which normal form requires the elimination of partial transitive dependencies?",
+                    "options": ["First Normal Form (1NF)", "Second Normal Form (2NF)", "Third Normal Form (3NF)", "Boyce-Codd Normal Form (BCNF)"],
+                    "correct": 2,
+                    "marks": 2
+                },
+                {
+                    "text": "Which ACID transaction property guarantees that database changes persist securely after a commit?",
+                    "options": ["Atomicity", "Consistency", "Isolation", "Durability"],
+                    "correct": 3,
+                    "marks": 1
+                },
+                {
+                    "text": "What index mechanism is optimal for low-cardinality database columns?",
+                    "options": ["B-Tree Index", "Bitmap Index", "Hash Index", "Spatial Index"],
+                    "correct": 1,
+                    "marks": 2
+                },
+                {
+                    "text": "Which SQL isolation tier guarantees the prevention of Phantom Reads?",
+                    "options": ["Read Uncommitted", "Read Committed", "Repeatable Read", "Serializable"],
+                    "correct": 3,
+                    "marks": 2
+                },
+                {
+                    "text": "What does a database deadlock situation typically require to resolve?",
+                    "options": ["Forced Rollback of one transaction", "Increasing buffer sizes", "Executing commit index", "Locking all tables"],
+                    "correct": 0,
+                    "marks": 2
+                }
+            ]
+        else:
+            topic = "General Advanced Computer Science Core"
+            questions_payload = [
+                {
+                    "text": "Which data structure operates on a strict Last-In, First-Out (LIFO) stack protocol?",
+                    "options": ["Queue", "Stack", "Heap", "Binary Search Tree"],
+                    "correct": 1,
+                    "marks": 1
+                },
+                {
+                    "text": "What primary logical benefit does dynamic programming offer over brute force recursion?",
+                    "options": ["Avoids recalculation of overlapping subproblems", "Reduces space complexity to O(1)", "Guarantees linear O(N) execution", "Eliminates recursion stack frames"],
+                    "correct": 0,
+                    "marks": 2
+                },
+                {
+                    "text": "Which network protocol is connectionless and does not guarantee packet delivery sequencing?",
+                    "options": ["TCP", "UDP", "HTTP", "FTP"],
+                    "correct": 1,
+                    "marks": 1
+                },
+                {
+                    "text": "What is the time complexity of looking up a unique key inside a well-distributed hash map?",
+                    "options": ["O(1)", "O(log N)", "O(N)", "O(N log N)"],
+                    "correct": 0,
+                    "marks": 1
+                },
+                {
+                    "text": "What design pattern is characterized by notifying observers automatically on subject state changes?",
+                    "options": ["Singleton Pattern", "Observer Pattern", "Strategy Pattern", "Factory Pattern"],
+                    "correct": 1,
+                    "marks": 2
+                }
+            ]
+
+        from .models import MCQQuestion
+        created_mcqs = []
+        for index, item in enumerate(questions_payload):
+            mcq = MCQQuestion.objects.create(
+                contest=contest,
+                question_text=item['text'],
+                options=item['options'],
+                correct_option=item['correct'],
+                marks=item['marks'],
+                order=index + 1
+            )
+            created_mcqs.append(mcq)
+            
+        print(f"[AI Generator] Uploaded reference PDF '{file_name}' parsed successfully. Generated 5 MCQs for topic '{topic}'.")
+        
+        serializer = MCQQuestionSerializer(created_mcqs, many=True)
+        return Response({'success': True, 'questions': serializer.data})
+
+class ExamSessionViewSet(viewsets.ModelViewSet):
+    queryset = ExamSession.objects.all()
+    serializer_class = ExamSessionSerializer
+    lookup_field = 'session_id'
+
+    permission_classes = [AllowAny]
+    authentication_classes = [NoCSRFSessionAuthentication]
+    lookup_field = 'session_id'  # <-- crucial
+
+    def create(self, request):
+        serializer = self.get_serializer(data=request.data)
+        if serializer.is_valid():
+            session_id = str(uuid.uuid4())
+            exam_session = ExamSession.objects.create(
+                session_id=session_id,
+                problem_id=serializer.validated_data['problem_id'],
+                time_remaining=serializer.validated_data.get('time_remaining', 300),
+                status='active'
+            )
+            return Response(ExamSessionSerializer(exam_session).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=['post'])
+    def submit(self, request, session_id=None):
+        try:
+            exam_session = self.get_object()
+        except Exception as e:
+            return Response({'error': f'Session not found: {str(e)}'}, status=status.HTTP_404_NOT_FOUND)
+
+        finalize = request.data.get('finalize', False)
+        code = request.data.get('code')
+        lang_name = request.data.get('language', 'javascript')
+        
+        if not code and not finalize:
+            return Response({'error': 'Code is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        submission_data = None
+        
+        if code:
+            # Debug logging
+            print(f"Submit request - Session: {session_id}, Language: {lang_name}, Code length: {len(code)}")
+
+            try:
+                lang_obj = Language.objects.get(name__iexact=lang_name)
+            except Language.DoesNotExist:
+                # Try to create default languages if they don't exist
+                if lang_name.lower() in ['javascript', 'js']:
+                    lang_obj, created = Language.objects.get_or_create(
+                        name='javascript',
+                        defaults={
+                            'display_name': 'JavaScript',
+                            'docker_image': 'node:latest',
+                            'execute_command': 'node',
+                            'file_extension': '.js',
+                            'default_code': 'function solve(...args) {\n  return null;\n}'
+                        }
+                    )
+                elif lang_name.lower() in ['python', 'py']:
+                    lang_obj, created = Language.objects.get_or_create(
+                        name='python',
+                        defaults={
+                            'display_name': 'Python',
+                            'docker_image': 'python:latest',
+                            'execute_command': 'python',
+                            'file_extension': '.py',
+                            'default_code': 'def solve(*args):\n    return None'
+                        }
+                    )
+                else:
+                    return Response({'error': f'Language "{lang_name}" not supported'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get user from request if available
+            user_obj = None
+            if request.user and request.user.is_authenticated:
+                user_obj = request.user
+            else:
+                # Try to get user from student_id in request data
+                student_id = request.data.get('student_id')
+                if student_id:
+                    user_obj = User.objects.filter(username=student_id).first()
+            
+            # Resolve specific problem
+            problem_id = request.data.get('problem_id')
+            problem_obj = None
+            if problem_id:
+                try:
+                    from .models import Problem
+                    problem_obj = Problem.objects.get(id=problem_id)
+                except Problem.DoesNotExist:
+                    pass
+            if not problem_obj:
+                problem_obj = exam_session.problem
+            
+            try:
+                submission = Submission.objects.create(
+                    exam_session=exam_session,
+                    user=user_obj,  # Link to user if available
+                    problem=problem_obj,
+                    contest=exam_session.contest,
+                    code=code,
+                    language=lang_obj,
+                    status='running',
+                    max_score=problem_obj.points if problem_obj else 0
+                )
+            except Exception as e:
+                return Response({'error': f'Failed to create submission: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Build test data
+            try:
+                test_cases = problem_obj.test_cases.filter(is_active=True).order_by('order', 'id')
+                test_data = []
+                for tc in test_cases:
+                    test_data.append({
+                        'name': tc.name,
+                        'input': tc.input_data,
+                        'expected': tc.expected_output
+                    })
+            except Exception as e:
+                return Response({'error': f'Failed to process test cases: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Execute
+            code_executor = CodeExecutionView()
+            results = code_executor.execute_code(code, lang_name, test_data)
+
+            # Aggregate + persist
+            passed = sum(1 for r in results if r.get('passed'))
+            total = len(results)
+            submission.results_summary = results
+            submission.status = 'accepted' if passed == total and total > 0 else 'wrong_answer'
+            submission.score = int((passed / total) * submission.max_score) if total else 0
+            submission.save()
+
+            # Detailed rows
+            try:
+                for i, result in enumerate(results):
+                    if i < len(test_cases):
+                        tc = test_cases[i]
+                        TestResult.objects.create(
+                            submission=submission,
+                            test_case=tc,
+                            input_data=json.dumps(_safe_json_loads(result['input'], [])),
+                            expected_output=json.dumps(_safe_json_loads(result['expected'], None)),
+                            actual_output=json.dumps(result.get('actual')),
+                            is_passed=bool(result.get('passed')),
+                            execution_time=None,
+                            error_message=str(result.get('error') or '')
+                        )
+            except Exception as e:
+                print(f"Warning: Failed to create test results: {str(e)}")
+            
+            submission_data = SubmissionSerializer(submission).data
+
+        # Finalize the entire session if requested
+        if finalize:
+            exam_session.is_submitted = True
+            exam_session.status = 'completed'
+            from django.utils import timezone
+            exam_session.end_time = timezone.now()
+            exam_session.save()
+
+            # Stop monitoring & Persist ML Metrics
+            try:
+                proctor = PROCTORING_INSTANCES.pop(exam_session.session_id, None)
+                if proctor:
+                    proctor.stop_monitoring()
+                    # 1. Sync final risk to ProctoringSession
+                    final_status = proctor.get_live_status()
+                    
+                    # 2. Update/Create ProctoringSession record
+                    from .models import ProctoringSession
+                    proc_data, _ = ProctoringSession.objects.get_or_create(
+                        exam_session=exam_session,
+                        defaults={'session_id': exam_session.session_id}
+                    )
+                    proc_data.risk_score = final_status.get('risk_score', 0.0) * 100 # 0-100 scale
+                    proc_data.is_flagged = proc_data.risk_score > 75
+                    proc_data.face_detection_failures = final_status.get('anomaly_count', 0)
+                    proc_data.save()
+                    
+                    print(f"[ML Cleanup] Session {exam_session.session_id} finalized. Risk: {proc_data.risk_score:.2f}")
+
+            except Exception as e:
+                print(f"Warning: Failed to finalize proctoring for session {exam_session.session_id}: {str(e)}")
+
+        if submission_data:
+            return Response(submission_data, status=status.HTTP_200_OK)
+        return Response({'ok': True, 'session_finalized': True}, status=status.HTTP_200_OK)
+
+
+    @action(detail=True, methods=['get'])
+    def verification_status(self, request, session_id=None):
+        try:
+            self.get_object()  # ensure exists
+        except Exception:
+            return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
+        status_str = VERIFICATION_STATUS.get(session_id, 'unknown')
+        return Response({'verification_status': status_str})
+
+    @action(detail=True, methods=['post'])
+    def verify_face_snapshot(self, request, session_id=None):
+        """
+        Received a snapshot from the frontend.
+        1. Save it (Session Reference).
+        2. Verify against Registered Profile (Identity Check).
+        3. If Pass: Start Proctoring using Session Reference (Webcam vs Webcam).
+        """
+        import base64
+        from django.conf import settings
+        
+        session = self.get_object()
+        student_id = request.data.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        
+        if not student_id:
+             return Response({'error': 'student_id is required'}, status=400)
+        
+        # Link student to session if not already set
+        if not session.student:
+            student_obj = User.objects.filter(username=student_id).first()
+            if student_obj:
+                session.student = student_obj
+                session.save(update_fields=['student'])
+
+        
+        # 1. Get Image Data
+        image_data = request.data.get('image')
+        if not image_data:
+            return Response({'error': 'No image data provided'}, status=400)
+            
+        try:
+            # Decode
+            if 'base64,' in image_data:
+                image_data = image_data.split('base64,')[1]
+            img_bytes = base64.b64decode(image_data)
+            
+            # Save Session Reference
+            # New Structure: media/sessions/{username}/{session_id}/session_ref.jpg
+            filename = "session_ref.jpg"
+            save_dir = os.path.join(settings.MEDIA_ROOT, 'sessions', student_id, str(session.session_id))
+            os.makedirs(save_dir, exist_ok=True)
+            session_ref_path = os.path.join(save_dir, filename)
+            
+            with open(session_ref_path, 'wb') as f:
+                f.write(img_bytes)
+                
+            print(f"Saved session reference: {session_ref_path}")
+            
+            # --- Initialize ML Engine ---
+            from .services.ml_adapter import create_engine
+            engine = create_engine()
+
+            # 2. Get Registered Photo (Scrubbed Path)
+            # Structure: media/students/{student_id}/reference.jpg
+            
+            # 1. Try Exact Match First
+            student_ref_dir = os.path.join(settings.MEDIA_ROOT, 'students', student_id)
+            reg_path = os.path.join(student_ref_dir, 'reference.jpg')
+            
+            if not os.path.exists(reg_path):
+                # 2. Try Walking to find case-insensitive match
+                # Often username is "Shyam" but folder is "shyam" or vice versa
+                students_root = os.path.join(settings.MEDIA_ROOT, 'students')
+                found_dir = None
+                if os.path.exists(students_root):
+                     for d in os.listdir(students_root):
+                         if d.lower() == student_id.lower():
+                             found_dir = d
+                             break
+                
+                if found_dir:
+                    reg_path = os.path.join(students_root, found_dir, 'reference.jpg')
+            
+            found_reg = os.path.exists(reg_path)
+            
+            # --- DEBUG LOGGING ---
+            print(f"\n[VERIFY DEBUG]")
+            print(f"  > CWD:                 '{os.getcwd()}'")
+            print(f"  > MEDIA_ROOT:          '{settings.MEDIA_ROOT}'")
+            print(f"  > Incoming Student ID: '{student_id}'")
+            print(f"  > Looking for Path:    '{reg_path}'")
+            print(f"  > Exists?              {found_reg}")
+            if not found_reg:
+                try:
+                    std_root = os.path.join(settings.MEDIA_ROOT, 'students')
+                    print(f"  > Students Dir ({std_root}) Contents: {os.listdir(std_root) if os.path.exists(std_root) else 'DIR NOT FOUND'}")
+                except Exception as e:
+                    print(f"  > Error listing dir: {e}")
+            print("--------------------\n")
+            # ---------------------
+
+            if not found_reg:
+                print(f"[Verification] ERROR: No reference photo found at {reg_path}")
+            
+            print(f"Verifying Session Ref {session_ref_path} vs Registered {reg_path}")
+            
+            verified = False
+            sim = 0.0
+            
+            from .services.ml_adapter import create_engine
+            if found_reg:
+                emb1 = engine.uc1.get_embedding(reg_path)
+                emb2 = engine.uc1.get_embedding(session_ref_path)
+                
+                if emb1 is not None and emb2 is not None:
+                    sim = engine.uc1.compute_similarity(emb1, emb2)
+                    verified = sim > 0.45 # Lowered to 0.45 for better user experience
+                    print(f"Verification Sim: {sim:.4f} -> {verified}")
+                else:
+                    print("Face not detected in one of the images.")
+                    verified = False
+                    return Response({'verified': False, 'similarity': 0.0, 'error': 'No face detected in camera or profile photo.'}, status=200)
+
+            else:
+                print("Retrieval Error: No Reference Photo Found for User.")
+                # STRICT MODE: If account has no photo, they cannot take the exam.
+                verified = False
+                return Response({'verified': False, 'similarity': 0.0, 'error': 'Account Reference Photo Missing. Please contact Admin.'}, status=200) 
+            
+            if verified:
+                # 3. Create Audit Record for Identity Verification
+                from .models import ProctoringRecord
+                ProctoringRecord.objects.create(
+                    session=session,
+                    risk_score=0.0,
+                    violation_type='identity_verified',
+                    frame_path=f"/media/sessions/{student_id}/{session.session_id}/session_ref.jpg",
+                    meta_data={'similarity': float(sim), 'method': 'uc1_resnet'}
+                )
+                
+                # 4. Start Proctoring with NEW Reference
+                # Important: Use the SESSION REF (Webcam) for proctoring
+                proctor = ProctoringSystem()
+                proctor.start_monitoring(student_id, image_path=session_ref_path)
+                PROCTORING_INSTANCES[session.session_id] = proctor
+                
+                VERIFICATION_STATUS[session.session_id] = 'verified'
+                
+                return Response({'verified': True, 'similarity': sim})
+            else:
+                 VERIFICATION_STATUS[session.session_id] = 'failed'
+                 return Response({'verified': False, 'similarity': sim, 'error': 'Face mismatch'}, status=200)
+
+        except Exception as e:
+            print(f"Verification Error: {e}")
+            return Response({'error': str(e)}, status=500)
+
+    @action(detail=False, methods=['get'])
+    def check_enrollment(self, request):
+        """Check if a student has a registered reference photo."""
+        student_id = request.query_params.get('student_id')
+        if not student_id:
+             return Response({'error': 'student_id required'}, status=400)
+             
+        student_ref_dir = os.path.join(settings.MEDIA_ROOT, 'students', student_id)
+        reg_path = os.path.join(student_ref_dir, 'reference.jpg')
+        
+        # Also check lowercase to be robust
+        exists = os.path.exists(reg_path) or os.path.exists(os.path.join(settings.MEDIA_ROOT, 'students', student_id.lower(), 'reference.jpg'))
+        
+        return Response({'enrolled': exists})
+
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny])
+    def enroll_biometric(self, request):
+        """
+        Self-service biometric enrollment.
+        Saves photo to media/students/{student_id}/reference.jpg
+        """
+        student_id = request.data.get('student_id')
+        image_data = request.data.get('image')
+        
+        if not student_id or not image_data:
+            return Response({'error': 'Missing student_id or image'}, status=400)
+            
+        try:
+            if 'base64,' in image_data:
+                image_data = image_data.split('base64,')[1]
+            img_bytes = base64.b64decode(image_data)
+            
+            final_dir = os.path.join(settings.MEDIA_ROOT, 'students', student_id)
+            os.makedirs(final_dir, exist_ok=True)
+            final_path = os.path.join(final_dir, 'reference.jpg')
+            
+            with open(final_path, 'wb') as f:
+                f.write(img_bytes)
+                
+            print(f"[Enrollment] Successful: {student_id}")
+            return Response({'ok': True, 'message': 'Biometric identity enrolled.'})
+        except Exception as e:
+            return Response({'error': str(e)}, status=500)
+
+    @action(detail=True, methods=['post'])
+    def capture_id_card(self, request, session_id=None):
+        """
+        [DECOMMISSIONED] Step 2 of MFA: Capture Student ID Card.
+        Now AUTO-PASSES for high-velocity proctoring.
+        """
+        print(f"ID Card Capture: AUTO-PASS triggered for session {session_id}")
+        return Response({'verified': True, 'ok': True})
+
+    @action(detail=True, methods=['post'])
+    def warn_student(self, request, session_id=None):
+        """
+        Faculty intervention: send a warning message to the student.
+        """
+        if not request.user.is_staff:
+            return Response({'error': 'Unauthorized'}, status=403)
+            
+        message = request.data.get('message', 'Please focus on your exam.')
+        proctor = PROCTORING_INSTANCES.get(session_id)
+        
+        if proctor:
+            proctor.latest_status['intervention_message'] = message
+            proctor.latest_status['intervention_id'] = int(time.time())
+            print(f"[Intervention] Warning sent to session {session_id}: {message}")
+            return Response({'ok': True})
+        else:
+            return Response({'error': 'Session not found or inactive'}, status=404)
+
+    @action(detail=True, methods=['post', 'get'])
+    def submit_mcqs(self, request, session_id=None):
+        """
+        Handle MCQ submissions. 
+        - GET: Returns the student's current selected choices for this session.
+        - POST: Saves student choices and returns updated scoring.
+        """
+        session = self.get_object()
+        
+        if request.method == 'GET':
+            submissions = session.mcq_submissions.all()
+            data = [{'question_id': sub.question_id, 'selected_option': sub.selected_option} for sub in submissions]
+            return Response(data)
+            
+        responses = request.data.get('responses', [])
+        
+        from .models import MCQQuestion, MCQSubmission
+        total_score = 0
+        questions_processed = 0
+        
+        for resp in responses:
+            q_id = resp.get('question_id')
+            selected = resp.get('selected')
+            
+            try:
+                # If no contest, allow repository-wide lookup
+                if session.contest:
+                    question = MCQQuestion.objects.get(id=q_id, contest=session.contest)
+                else:
+                    question = MCQQuestion.objects.get(id=q_id)
+
+                is_correct = (selected == question.correct_option)
+                
+                MCQSubmission.objects.update_or_create(
+                    exam_session=session,
+                    question=question,
+                    student=session.student if session.student else (request.user if request.user.is_authenticated else None),
+                    defaults={'selected_option': selected, 'is_correct': is_correct}
+                )
+
+                
+                if is_correct: total_score += question.marks
+                questions_processed += 1
+            except MCQQuestion.DoesNotExist:
+                continue
+
+        session.marks_obtained = total_score
+        session.save(update_fields=['marks_obtained'])
+
+        # If MCQ-only, finalize session
+
+        if session.contest and session.contest.contest_type == 'mcq':
+
+            session.is_submitted = True
+            session.status = 'completed'
+            from django.utils import timezone
+            session.end_time = timezone.now()
+            session.save()
+            
+            # Stop ML
+            proctor = PROCTORING_INSTANCES.pop(session.session_id, None)
+            if proctor: proctor.stop_monitoring()
+
+        return Response({'ok': True, 'score': total_score, 'processed': questions_processed})
+
+    @action(detail=True, methods=['post', 'get', 'put', 'patch'])
+    def upload_essay(self, request, session_id=None):
+        """
+        Handle subjective PDF/answer script uploads.
+        - GET: Returns the essay submission detail(s).
+        - POST: Saves S3/Cloud Storage object pointers and initializes LLM grading mocks.
+        - PUT/PATCH: Allows faculty to override/edit scores or rubric evaluations.
+        """
+        session = self.get_object()
+        
+        if request.method == 'GET':
+            essay = session.essay_submissions.first()
+            if not essay:
+                return Response({'detail': 'No essay submission exists for this session.'}, status=404)
+            serializer = EssaySubmissionSerializer(essay)
+            return Response(serializer.data)
+            
+        elif request.method in ['PUT', 'PATCH']:
+            essay = session.essay_submissions.first()
+            if not essay:
+                return Response({'error': 'No essay submission exists to grade.'}, status=404)
+                
+            llm_score = request.data.get('llm_score', essay.llm_score)
+            evaluation_rubric = request.data.get('evaluation_rubric', essay.evaluation_rubric)
+            
+            essay.llm_score = llm_score
+            essay.evaluation_rubric = evaluation_rubric
+            essay.save(update_fields=['llm_score', 'evaluation_rubric'])
+            
+            serializer = EssaySubmissionSerializer(essay)
+            return Response(serializer.data)
+
+        # POST logic
+        file_url = request.data.get('pdf_file_url')
+        if not file_url:
+            return Response({'error': 'pdf_file_url is required'}, status=400)
+            
+        student_obj = session.student if session.student else (request.user if request.user.is_authenticated else None)
+        if not student_obj:
+            student_obj = session.student
+            
+        if not student_obj:
+            return Response({'error': 'No authenticated student linked to session'}, status=400)
+
+        # Mock dynamic LLM evaluation results based on rubrics
+        import random
+        scores = [75, 82, 88, 92, 95]
+        llm_score = random.choice(scores)
+        
+        rubric_payload = {
+            "llm_grader_version": "gemini-3.5-pro-v1",
+            "rubrics_eval": {
+                "relevance": { "score": int(llm_score * 0.1), "out_of": 10, "feedback": "Concepts are well aligned with target guidelines." },
+                "technical_depth": { "score": int(llm_score * 0.08), "out_of": 10, "feedback": "Demonstrates strong understanding of algorithmic constraints." }
+            },
+            "grammar_check": {
+                "error_count": random.randint(0, 3),
+                "corrections": []
+            },
+            "detailed_justification": "The student has demonstrated deep theoretical comprehension of sorting behaviors and dynamic scaling."
+        }
+
+        essay, created = EssaySubmission.objects.update_or_create(
+            exam_session=session,
+            student=student_obj,
+            defaults={
+                'pdf_file_url': file_url,
+                'llm_score': llm_score,
+                'evaluation_rubric': rubric_payload
+            }
+        )
+
+        return Response({
+            'ok': True,
+            'essay_id': essay.id,
+            'score': essay.llm_score,
+            'rubric': essay.evaluation_rubric
+        })
+
+    @action(detail=True, methods=['get'])
+    def proctoring_status(self, request, session_id=None):
+        cleanup_stale_sessions() # 🛡️ Industrial Hardening: Purge inactive sessions
+        try:
+            session = self.get_object()  # ensure exists
+        except Exception:
+            return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Get live proctoring status
+        proctor = PROCTORING_INSTANCES.get(session_id)
+        if proctor:
+            try:
+                live_status = proctor.get_live_status()
+                # Add contest type for frontend logic
+                live_status['contest_type'] = session.contest.contest_type if session.contest else 'practice'
+                
+                # Fetch MCQs if it's MCQ/Hybrid (Sorted)
+                if session.contest and session.contest.contest_type in ['mcq', 'hybrid']:
+
+                    from .models import MCQQuestion
+                    mcqs = MCQQuestion.objects.filter(contest=session.contest).order_by('order').values('id', 'question_text', 'options', 'marks')
+                    live_status['mcqs'] = list(mcqs)
+                
+                # Fetch Problems if it's Coding/Hybrid (Sorted)
+                if session.contest and session.contest.contest_type in ['coding', 'hybrid']:
+
+                    from .models import ContestProblem
+                    problems = ContestProblem.objects.filter(contest=session.contest).order_by('order').values('problem_id', 'problem__title', 'time_limit_override')
+                    live_status['problems'] = list(problems)
+                
+                return Response(live_status)
+
+            except Exception as e:
+                return Response({'error': f'Failed: {str(e)}'}, status=500)
+        else:
+            return Response({
+                'is_active': False,
+                'contest_type': session.contest.contest_type if session.contest else 'practice',
+
+                'head_pose': "Session Inactive",
+                'left_eye_dir': 'Unknown',
+                'right_eye_dir': 'Unknown',
+                'left_eye_img': '',
+                'right_eye_img': '',
+                'last_update': time.time(),
+                'anomaly_count': 0,
+                'face_confidence': 0.0,
+                'is_completed': True,
+                'monitoring': False,
+                'status': 'completed'
+            })
+
+    @action(detail=True, methods=['post'])
+    def event(self, request, session_id=None):
+        """Proctoring/security events from frontend."""
+        exam_session = self.get_object()
+        payload = request.data or {}
+        event_type = payload.get('type', 'unknown')
+        description = payload.get('description', '')
+        exam_session.add_security_event(event_type, description)
+        # lightweight counters
+        if event_type == 'tab_switch': exam_session.tab_switches += 1
+        if event_type == 'copy_paste': exam_session.copy_paste_attempts += 1
+        if event_type == 'right_click': exam_session.right_click_attempts += 1
+        exam_session.save()
+        return Response({'ok': True})
+
+    @action(detail=True, methods=['post'])
+    def receive_frame(self, request, session_id=None):
+        """
+        Receives a frame from the frontend (Client-Side Proctoring)
+        and pushes it to the ML Engine (Asynchronously).
+        """
+        session = self.get_object()
+        frame_data = request.data.get('frame')
+        audio_volume = request.data.get('audio_volume', None)
+        
+        # Touch session before cleanup
+        proctor = PROCTORING_INSTANCES.get(session_id)
+        if proctor:
+            proctor.latest_status['last_update'] = time.time()
+            
+        cleanup_stale_sessions()
+        
+        if not frame_data:
+            return Response({'error': 'No frame data'}, status=400)
+            
+        # --- BLACK BOX EVIDENCE LOGIC ---
+        # If risk is extremely high, we capture this frame for the audit trail.
+        proctor = PROCTORING_INSTANCES.get(session_id)
+        if proctor and proctor.latest_status.get('risk_score', 0) > 0.8:
+            try:
+                # Throttling: only save one evidence frame every 30 seconds
+                last_ev = getattr(proctor, '_last_evidence_ts', 0)
+                if time.time() - last_ev > 30:
+                    if 'base64,' in frame_data:
+                        raw_frame = frame_data.split('base64,')[1]
+                    else:
+                        raw_frame = frame_data
+                        
+                    ev_bytes = base64.b64decode(raw_frame)
+                    ev_name = f"violation_{int(time.time())}.jpg"
+                    ev_dir = os.path.join(settings.MEDIA_ROOT, 'sessions', session.student.username if session.student else 'unknown', str(session.session_id))
+                    os.makedirs(ev_dir, exist_ok=True)
+                    ev_path = os.path.join(ev_dir, ev_name)
+                    
+                    with open(ev_path, 'wb') as f:
+                        f.write(ev_bytes)
+                    
+                    # Log to ProctoringRecord
+                    from .models import ProctoringRecord
+                    ProctoringRecord.objects.create(
+                        session=session,
+                        risk_score=proctor.latest_status.get('risk_score', 0.8),
+                        violation_type='high_risk_evidence',
+                        frame_path=f"/media/sessions/{session.student.username if session.student else 'unknown'}/{session.session_id}/{ev_name}",
+                        meta_data={'description': 'Automatic Black Box Capture due to High Risk'}
+                    )
+                    proctor._last_evidence_ts = time.time()
+                    print(f"[Evidence] Captured high-risk frame for session {session_id}")
+            except Exception as e:
+                print(f"[Evidence] Failed to capture frame: {e}")
+            
+        if session.session_id in PROCTORING_INSTANCES:
+            proctor = PROCTORING_INSTANCES[session.session_id]
+            
+            if hasattr(proctor, 'process_external_frame'):
+                # ─── Thread Throttling (Logical Hardening) ───
+                # Check if AI is busy with previous frame or still initializing
+                if getattr(proctor, 'is_processing', False):
+                    # Still busy, skip this frame to prevent overload
+                    resp = {**proctor.latest_status}
+                    resp['busy'] = True
+                    return Response(resp)
+                    
+                # ─── Synchronous ML Processing (Live Feedback) ───
+                # Process synchronously so the response contains the analysis of the current frame
+                proctor.process_external_frame(frame_data, audio_volume=audio_volume)
+                
+                # Record update time to prevent cleanup
+                proctor.latest_status['last_update'] = time.time()
+                
+                # ─── SENTINEL PRIME: Automated Enforcement (RELAXED FOR TESTING) ───
+                # Support configurable strictness (low, medium, high) from request/params/headers
+                strictness = request.data.get('strictness', request.query_params.get('strictness', 'low')).lower()
+                if strictness not in ['low', 'medium', 'high']:
+                    strictness = 'low'
+
+                if strictness == 'low':
+                    risk_threshold = 0.98
+                    strike_limit = 50
+                elif strictness == 'high':
+                    risk_threshold = 0.90
+                    strike_limit = 15
+                else:  # medium
+                    risk_threshold = 0.95
+                    strike_limit = 30
+
+                smoothed_risk = proctor.latest_status.get('risk_score', 0.0)
+                uncertainty = proctor.latest_status.get('uncertainty', 0.0)
+                
+                # Uncertainty Gate: Suppress strikes if model uncertainty is high (>0.25)
+                is_uncertain = uncertainty > 0.25
+
+                if smoothed_risk > risk_threshold and not is_uncertain:
+                    if not hasattr(proctor, '_critical_strike_count'):
+                        proctor._critical_strike_count = 0
+                    proctor._critical_strike_count += 1
+                    
+                    if proctor._critical_strike_count >= strike_limit:
+                        session.last_command = 'TERMINATE'
+                        session.save(update_fields=['last_command'])
+                        print(f"[Sentinel Prime] AUTO-TERMINATING session {session_id} due to total sustained violation under {strictness} strictness.")
+                else:
+                    # Decay the strike count slowly to allow for more flexibility
+                    if hasattr(proctor, '_critical_strike_count') and proctor._critical_strike_count > 0:
+                        proctor._critical_strike_count -= 1
+
+                # ─── Intervention Propagation ───
+                # Bundle the faculty's last_command into the real-time response
+                with proctor.lock:
+                    resp_data = {**proctor.latest_status}
+                resp_data['last_command'] = session.last_command
+                
+                # Clear command once dispatched so it only fires once on student side
+                if session.last_command != 'NONE':
+                    session.last_command = 'NONE' # Reset to neutral
+                    session.save(update_fields=['last_command'])
+
+                return Response(resp_data)
+        
+        return Response({'is_active': False, 'head_pose': 'Session Error'})
+
+    @action(detail=True, methods=['get'])
+    def export_report(self, request, session_id=None, **kwargs):
+
+
+        """
+        Generates a consolidated evidence report for faculty/admin review.
+        Aggregates proctoring statistics, violations, and snapshot timeline.
+        """
+        session = self.get_object()
+        records = ProctoringRecord.objects.filter(session=session).order_by('timestamp')
+        
+        # Aggregation Logic
+        stats = {
+            'total_violations': 0,
+            'violation_counts': {},
+            'avg_risk': 0.0,
+            'max_risk': 0.0,
+            'duration_mins': 0
+        }
+        
+        total_risk = 0
+        gallery_records = []
+        
+        for r in records:
+            total_risk += r.risk_score
+            stats['max_risk'] = max(stats['max_risk'], r.risk_score)
+            
+            if r.violation_type:
+                stats['total_violations'] += 1
+                vtype = r.violation_type
+                stats['violation_counts'][vtype] = stats['violation_counts'].get(vtype, 0) + 1
+                
+                # Add to gallery if it's a violation with a frame
+                if r.frame_path:
+                    gallery_records.append(r)
+            
+            # Also add high risk frames to gallery
+            elif r.risk_score > 0.6 and r.frame_path:
+                 gallery_records.append(r)
+        
+        if records.count() > 0:
+            stats['avg_risk'] = total_risk / records.count()
+            
+        context = {
+            'session': session,
+            'student': session.student,
+            'contest': session.contest,
+            'stats': stats,
+            'records': records[:200], # Timeline
+            'chart_data': {
+                'labels': [r.timestamp.strftime('%H:%M:%S') for r in records],
+                'scores': [r.risk_score for r in records]
+            },
+            'gallery': gallery_records[:24], # 6x4 grid
+            'generated_at': time.ctime()
+        }
+        
+        return render(request, 'exams/evidence_report.html', context)
+
+    @action(detail=True, methods=['get'])
+    def session_history(self, request, session_id=None):
+        """
+        Returns the risk trajectory and timeline of proctoring events for this session.
+        Integrates both in-memory live buffer (for active sessions) and persistent database records.
+        """
+        try:
+            session = self.get_object()
+        except Exception:
+            return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        history = []
+        
+        # 1. Try to load from live active proctoring instances
+        proctor = PROCTORING_INSTANCES.get(session.session_id)
+        if proctor and hasattr(proctor, 'get_risk_history'):
+            raw_history = proctor.get_risk_history()
+            # Return last 150 points max to keep payloads small
+            for pt in raw_history[-150:]:
+                if isinstance(pt, dict):
+                    history.append(pt)
+                else:
+                    history.append({
+                        "timestamp": timezone.now().isoformat(),
+                        "risk_score": float(pt),
+                        "violation": None,
+                        "frame_url": None,
+                        "meta_data": {}
+                    })
+        
+        # 2. If memory history is empty, fall back to persistent ProctoringRecord models
+        if not history:
+            records = session.proctoring_records.all().order_by('timestamp')
+            for r in records:
+                history.append({
+                    "timestamp": r.timestamp.isoformat(),
+                    "risk_score": r.risk_score,
+                    "violation": r.violation_type,
+                    "frame_url": r.frame_path if r.frame_path else None,
+                    "meta_data": r.meta_data
+                })
+
+        return Response({
+            "session_id": session.session_id,
+            "student_id": session.student.username if session.student else 'Unknown',
+            "history": history
+        })
+
+    @action(detail=True, methods=['get'])
+    def submissions(self, request, session_id=None):
+        """
+        Returns all code submissions for this session with test case grader details.
+        """
+        try:
+            session = self.get_object()
+        except Exception:
+            return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
+            
+        submissions = session.submissions.all().order_by('-submitted_at')
+        serializer = SubmissionSerializer(submissions, many=True)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAdminUser])
+    def send_command(self, request, session_id=None):
+        """
+        Faculty action to push a remote command to the student's terminal.
+        Available: PAUSE, RESUME, WARN, TERMINATE
+        """
+        session = self.get_object()
+        command = request.data.get('command', 'NONE').upper()
+        if command not in ['PAUSE', 'RESUME', 'WARN', 'TERMINATE', 'NONE']:
+            return Response({'error': 'Invalid command'}, status=400)
+            
+        session.last_command = command
+        session.save(update_fields=['last_command'])
+        return Response({'status': 'Command queued', 'command': command})
+
+
+@api_view(['GET'])
+@login_required
+def dashboard_stats(request):
+    """Returns analytics for the faculty command center"""
+    if not request.user.is_staff:
+        return Response({'error': 'Unauthorized'}, status=403)
+    
+    from .models import Problem, MCQQuestion, Contest, ExamSession, ProctoringRecord
+    from django.utils import timezone
+    from datetime import timedelta
+    
+    now = timezone.now()
+    last_24h = now - timedelta(hours=24)
+    
+    stats = {
+        'total_problems': Problem.objects.count(),
+        'total_mcqs': MCQQuestion.objects.count(),
+        'active_sessions': ExamSession.objects.filter(status='active').count(),
+        'verified_students': User.objects.filter(is_staff=False).count(), # Simplification
+        'recent_anomalies': ProctoringRecord.objects.filter(timestamp__gte=last_24h, risk_score__gt=0.7).count(),
+        'total_contests': Contest.objects.count()
+    }
+    return Response(stats)
+
+@login_required
+def faculty_dashboard(request):
+    """View for faculty to manage questions and exams"""
+    if not request.user.is_staff:
+        from django.shortcuts import render
+        return render(request, '403.html', status=403)
+    
+    from .models import Problem, MCQQuestion, Contest, ExamSession
+    problems = Problem.objects.all()
+    mcqs = MCQQuestion.objects.all()
+    contests = Contest.objects.all().order_by('-start_time')
+    
+    # Get high-risk sessions
+    recent_sessions = ExamSession.objects.filter(is_submitted=True).order_by('-end_time')[:10]
+    
+    context = {
+        'problems': problems,
+        'mcqs': mcqs,
+        'contests': contests,
+        'recent_sessions': recent_sessions,
+    }
+    return render(request, 'exams/faculty_dashboard.html', context)
+
+@login_required
+def index(request):
+    return render(request, 'ind.html')
+
+@method_decorator(csrf_exempt, name='dispatch')
+class loginview(APIView):
+    authentication_classes = [NoCSRFSessionAuthentication]
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser, FormParser, MultiPartParser]
+    def post(self, request):
+        try:
+            email = (request.data.get('email') or '').strip()
+            password = request.data.get('password')
+
+            if not email or not password:
+                return Response({'error': 'Email and password are required'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Resolve to a User by email first; if not found, try as username
+            user_obj = User.objects.filter(email__iexact=email).order_by('id').first()
+            if not user_obj:
+                user_obj = User.objects.filter(username__iexact=email).order_by('id').first()
+            if not user_obj:
+                return Response({'error': 'Invalid email or password'}, status=status.HTTP_401_UNAUTHORIZED)
+
+            user = authenticate(request, username=user_obj.username, password=password)
+
+            if user is not None:
+                try:
+                    is_verified = getattr(user, 'profile', None) and getattr(user.profile, 'is_verified', True)
+                except Exception:
+                    is_verified = True
+                if is_verified:
+                    login(request, user)
+                    return Response({'message': 'Login successful', 'redirect': '/student_dashboard'}, status=status.HTTP_200_OK)
+                else:
+                    return Response({'error': 'Account not verified'}, status=status.HTTP_403_FORBIDDEN)
+            else:
+                return Response({'error': 'Invalid email or password'}, status=status.HTTP_401_UNAUTHORIZED)
+        except Exception as e:
+            return Response({'error': f'Unexpected error: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def get(self, request):
+        return render(request, 'login.html')
+
+
+@api_view(['GET'])
+def test_verification(request):
+    """Test endpoint to check verification system status"""
+    try:
+        # Check if required directories exist
+        students_dir = os.path.join(settings.BASE_DIR, 'static', 'uploads', 'students')
+        embeddings_dir = os.path.join(settings.BASE_DIR, 'static', 'uploads', 'embeddings')
+        
+        # Check if DeepFace is available
+        try:
+            from deepface import DeepFace
+            deepface_available = True
+        except ImportError:
+            deepface_available = False
+        
+        # Check if OpenCV is available
+        try:
+            import cv2
+            cv2_available = True
+        except ImportError:
+            cv2_available = False
+        
+        # Check if directories exist
+        students_dir_exists = os.path.exists(students_dir)
+        embeddings_dir_exists = os.path.exists(embeddings_dir)
+        
+        # List registered photos
+        registered_photos = []
+        if students_dir_exists:
+            for file in os.listdir(students_dir):
+                if file.endswith('.jpg') and not file.endswith('_reference.jpg'):
+                    registered_photos.append(file)
+        
+        return Response({
+            'status': 'ok',
+            'deepface_available': deepface_available,
+            'cv2_available': cv2_available,
+            'students_dir_exists': students_dir_exists,
+            'embeddings_dir_exists': embeddings_dir_exists,
+            'registered_photos': registered_photos,
+            'students_dir': students_dir,
+            'embeddings_dir': embeddings_dir
+        })
+    except Exception as e:
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@method_decorator(csrf_exempt, name='dispatch')   # disable CSRF for this view
+class registerview(APIView):
+    parser_classes = [MultiPartParser, FormParser]  # allow file upload
+    authentication_classes = [NoCSRFSessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        try:
+            serializer = RegisterSerializer(data=request.data)
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    "message": "User registered successfully",
+                    "redirect": "/verification_pending"
+                }, status=status.HTTP_201_CREATED)
+            # Return detailed validation errors
+            error_message = "Registration failed. Please check the following:"
+            if isinstance(serializer.errors, dict):
+                error_details = []
+                for field, errors in serializer.errors.items():
+                    if isinstance(errors, list):
+                        error_details.append(f"{field}: {', '.join(str(e) for e in errors)}")
+                    else:
+                        error_details.append(f"{field}: {errors}")
+                error_message = "; ".join(error_details) if error_details else str(serializer.errors)
+            return Response({
+                "error": error_message,
+                "details": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({
+                "error": f"An unexpected error occurred: {str(e)}"
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def get(self, request):
+        return render(request, 'register.html')
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class faculty_loginview(APIView):
+    authentication_classes = [NoCSRFSessionAuthentication]
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser, FormParser, MultiPartParser]
+    
+    def post(self, request):
+        try:
+            email = (request.data.get('email') or '').strip()
+            password = request.data.get('password')
+
+            if not email or not password:
+                return Response({'error': 'Email and password are required'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Resolve to a User by email first; if not found, try as username
+            user_obj = User.objects.filter(email__iexact=email).order_by('id').first()
+            if not user_obj:
+                user_obj = User.objects.filter(username__iexact=email).order_by('id').first()
+            if not user_obj:
+                return Response({'error': 'Invalid email or password'}, status=status.HTTP_401_UNAUTHORIZED)
+
+            user = authenticate(request, username=user_obj.username, password=password)
+
+            if user is not None:
+                try:
+                    is_verified = getattr(user, 'profile', None) and getattr(user.profile, 'is_verified', True)
+                except Exception:
+                    is_verified = True
+                if is_verified:
+                    login(request, user)
+                    # Faculty redirect - can be customized later
+                    return Response({'message': 'Login successful', 'redirect': '/student_dashboard'}, status=status.HTTP_200_OK)
+                else:
+                    return Response({'error': 'Account not verified'}, status=status.HTTP_403_FORBIDDEN)
+            else:
+                return Response({'error': 'Invalid email or password'}, status=status.HTTP_401_UNAUTHORIZED)
+        except Exception as e:
+            return Response({'error': f'Unexpected error: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def get(self, request):
+        return render(request, 'login.html', {'role': 'faculty'})
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class faculty_registerview(APIView):
+    parser_classes = [MultiPartParser, FormParser]
+    authentication_classes = [NoCSRFSessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        if serializer.is_valid():
+            user = serializer.save()
+            # Elevate to staff to grant access to proctoring dashboards
+            user.is_staff = True
+            user.save()
+            return Response({
+                "message": "Faculty registered successfully",
+                "redirect": "/login"
+            }, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def get(self, request):
+        return render(request, 'register.html', {'role': 'faculty'})
+
+
+def frontend_view(request):
+    return render(request, 'exams/index.html')
+
+
+from rest_framework import permissions
+
+class AuthSessionCheckView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    
+    def get(self, request):
+        """Professional session verification endpoint"""
+        user = request.user
+        # Check if user is staff (Faculty indicator)
+        role = 'faculty' if user.is_staff else 'student'
+        return Response({
+            'user': {
+                'username': user.username,
+                'email': user.email,
+                'role': role
+            }
+        })

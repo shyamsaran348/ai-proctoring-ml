@@ -5,7 +5,7 @@ import sys
 import os
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from legacy_system.exams.services.ml_adapter import MLProctoringAdapter
+from django_backend.exams.services.ml_adapter import MLProctoringAdapter
 
 def smoke_test():
     print("--- Starting ML Adapter Smoke Test ---")

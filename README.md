@@ -233,11 +233,11 @@ This resets the GRU hidden state back to the neutral origin, instantly restoring
 
 1. **Student Registration:**
    - Student signs up to the Django app.
-   - Provides a pristine master photo `reference.jpg`. Saved to `/legacy_system/media/students/{username}/`.
+   - Provides a pristine master photo `reference.jpg`. Saved to `/django_backend/media/students/{username}/`.
 2. **Exam Start:**
    - Student clicks "Start Exam".
    - Browser asks for webcam permissions.
-   - A single snapshot is taken: `session_ref.jpg`. Saved to `/legacy_system/media/sessions/{username}/{session_id}/`.
+   - A single snapshot is taken: `session_ref.jpg`. Saved to `/django_backend/media/sessions/{username}/{session_id}/`.
    - Django invokes `ProctoringEngine.start_session()`, effectively generating the immutable root embedding $e_0$.
 3. **Continuous Inference Loop (During Exam):**
    - The user's screen has a coding interface (left) and webcam preview (right).
@@ -296,7 +296,7 @@ The repository strictly demarcates the "Product" code from the "Model" code.
 
 ```
 ai-proctoring-ml/
-├── legacy_system/               # The Web Application (Django 4.2)
+├── django_backend/              # The Web Application (Django 4.2)
 │   ├── exams/                   # App handling test logic and problem sets
 │   ├── users/                   # App handling Auth and Custom Profiles
 │   ├── services/
@@ -351,15 +351,15 @@ pip install opencv-python-headless numpy pandas PyYAML django djangorestframewor
 Before booting the live servers, verify the ML modules and concurrency locks:
 ```bash
 # 1. Verify Core Inference Pipelines
-PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/legacy_system python3 test_pipeline.py
+PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/django_backend python3 scripts/test_pipeline.py
 
 # 2. Verify Concurrency Throttling Locks
-PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/legacy_system python3 concurrency_stress_test.py
+PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/django_backend python3 scripts/concurrency_stress_test.py
 ```
 
 ### Step 4: Run the Standard Django Server
 ```bash
-cd legacy_system
+cd django_backend
 python manage.py makemigrations
 python manage.py migrate
 python manage.py createsuperuser  # Follow prompts to build an admin

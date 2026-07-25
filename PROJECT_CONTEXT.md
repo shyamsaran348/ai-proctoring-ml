@@ -1,0 +1,117 @@
+# Project Sentinel: AI-Proctoring Platform Context & Core Objectives
+
+This document outlines the detailed system objectives, core architecture, multi-modal machine learning signals, complete system feature set, and future roadmap. It is maintained in the root directory to provide team members or AI systems with complete context.
+
+---
+
+## 1. Core Project Objectives
+
+The overarching goal of **Project Sentinel** is to deliver a highly accurate, fair, and secure environment for online assessments. It addresses three major flaws of traditional proctoring systems: strictness-induced student anxiety (false-positive triggers), static rigid compilers, and lack of real-time supervisor controls.
+
+### 🎯 Objective 1: Temporal Multi-Modal Threat Synthesis
+Traditional proctoring platforms evaluate frames statically. Looking away for a second or shifting position can flag a student as "cheating." Sentinel uses a **temporal sequence approach**:
+*   Continuous facial landmarks, pupil gaze vectors, coordinate drift, and ambient volume (decibel levels) are evaluated.
+*   These are fed into a **Gated Recurrent Unit (GRU)** network that accumulates threat evidence over time.
+*   This creates a cumulative risk profile $R_t \in [0, 100]$ which adjusts dynamically as the student returns to normal behavior, eliminating instant triggers and false flags.
+
+### 🎯 Objective 2: Student Fairness and Anti-Anxiety Guardrails
+Sentinel aims to maintain a healthy exam environment by ensuring proctoring is not overly punitive.
+*   The platform implements **cumulative thresholds** instead of static rules.
+*   Warnings are sent via overlays only when suspicious behavior persists over multiple frame steps.
+*   This ensures natural shifts, lighting adjustments, or brief distractions do not trigger false alerts.
+
+### 🎯 Objective 3: Supervisors' Live Overwatch & Remote Intervention
+Sentinel equips supervisors with an interactive command center to manage live active sessions:
+*   Real-time Server-Sent Events (SSE) stream alerts immediately to the faculty.
+*   **Intervention Panel:** Enables supervisors to push live commands (Warnings, Pause, Resume, or Disqualify/Terminate) directly to the student's exam browser.
+
+### 🎯 Objective 4: Sandboxed Multi-Language Compiler Grader
+Exams require reliable code execution sandboxes.
+*   Supports execution of multiple languages: **Python, JavaScript, C, C++, and Java**.
+*   Validates input cases against hidden test cases using dynamically compiled execution runners, and prints outputs in standard formats.
+
+### 🎯 Objective 5: Robust Identity MFA & Onboarding
+*   Initial setup requires facial reference registration (onboarding).
+*   Sentinel uses a **One-Shot Identity Embedder (ResNet-50)** to compare the student's live face against the enrolled reference profile before unlocking the exam workspace, preventing impersonation.
+
+---
+
+## 2. System Architecture
+
+The platform is designed as a decoupled, single-server deployment:
+
+*   **Frontend (React SPA):** Standard Vite application styled with Tailwind CSS and styled with Glassmorphism properties. Handles camera frame capture (Canvas captures at ~4 FPS) and provides a multi-tab workspace (Coding Editor, MCQ Sheets, Subjective Essay blocks).
+*   **Backend (Django REST Server):** Serving API requests, executing sandbox compilers, and hosting live SSE endpoints.
+*   **ML Engine (7-Signal Core):** PyTorch implementation that processes frame landmarks and audio streams to evaluate risk sub-scores.
+
+---
+
+## 3. The 7-Signal Machine Learning Pipelines
+
+Sentinel processes frames through seven distinct signal pathways:
+
+| Sub-Score | Component Name | Underlying Architecture | Purpose |
+| :--- | :--- | :--- | :--- |
+| **UC1** | Identity Embedder | ResNet-50 | Calculates cosine similarity between live face and onboarding reference profile. |
+| **UC2** | Instability Tracker | LSTM | Monitors frame-to-frame coordinate volatility to detect sudden switches. |
+| **UC3** | Presence Sensor | Bounding Box Cascade | Detects missing faces or multi-face presence in the frame. |
+| **UC4** | Drift Detector | Baselines Offset | Measures physical offsets from the central camera anchor points. |
+| **UC5** | Gaze Tracker | GAM (Gaze Attention Model) | Infers eye looking angles to detect off-screen looking. |
+| **UC6** | Head Pose Estimator | HGDM (Head Gaze Decoupling) | Extracts Euler angles (yaw, pitch, roll) of head orientation. |
+| **UC7** | Audio Anomaly / Fusion | GRU + dB Analyzer | Monitors sound levels and aggregates all signals UC1–UC6 into the final risk score. |
+
+---
+
+## 4. Complete System Feature Set
+
+### A. Student-Facing Features (Exam Arena & Workspace)
+1.  **Multi-Modal Biometric Onboarding:** 
+    *   Walks the student through a webcam calibration step.
+    *   Captures, crops, and registers their primary face image to initialize their profile template.
+2.  **Webcam MFA Face Verification:**
+    *   Runs a ResNet similarity check against the master onboarding picture before initiating any exam, locking the entry gateway on mismatch.
+3.  **Modern Glassmorphic Tabbed Workspace:**
+    *   Allows seamless tab-switching between different assessment types: Coding IDE, Multiple-Choice Quiz Sheets, and Subjective Essay Writing blocks.
+4.  **Sandbox Statically-Typed Coding IDE:**
+    *   Supports programming in **C, C++, Java, JavaScript, and Python 3**.
+    *   Equipped with a modern CodeMirror 6 code editor complete with syntax highlight groups, line numbering, and bracket matchers.
+    *   **Live Test Grader:** Students can run their solutions against dynamic inputs. Results display compiler outputs, execution speed metrics, and test-case verification badges.
+5.  **Interactive MCQ Quiz Panel:**
+    *   Card-based navigation lists showing unvisited, answered, and skipped question indexes.
+    *   **Auto-Save Uplink:** Answers are automatically synced in the background to the server database as they are clicked, preventing progress loss on disconnects.
+
+### B. Supervisor-Facing Features (Command Center & Overwatch)
+1.  **Analytical Overview Statistics:**
+    *   Aggregates totals for active exam entries, database question pools, and flagged high-risk cheating sessions.
+2.  **Live Proctor Alerts Stream (SSE):**
+    *   Uses Server-Sent Events to push real-time toast alerts to the supervisor's monitor when a student triggers a high risk index.
+    *   Highlights the student's entry row in the monitoring table.
+3.  **Real-Time Student Interventions:**
+    *   Allows supervisors to push direct messages, warning popups, or custom instructions to the student's exam viewport.
+    *   Enables supervisors to **Pause** the student's timer and disable their inputs, **Resume** their access, or **Disqualify** them immediately.
+4.  **Evidence-Based Deep Dive Modal:**
+    *   Displays a timestamped history timeline containing the precise risk indicators and sub-signal scores (UC1–UC6) for every flagged point.
+    *   **Evidence Snapshot Gallery:** Displays images captured by the proctoring camera when anomalies are detected, providing concrete proof of cheating.
+5.  **Assessment Vault & Designer:**
+    *   Create exams, coding questions (with JSON formats, time boundaries, sample cases), and MCQ options.
+    *   Provides a drag-and-drop sortable designer interface to select and assign questions to contests.
+6.  **PDF Evidence Report Exporter:**
+    *   Generates a print-ready PDF containing the candidate's metrics, risk charts, and timeline records for academic tribunals.
+
+### C. Security and Infrastructure Features
+1.  **MCQ Answer Leak Prevention:**
+    *   Uses custom `MCQQuestionClientSerializer` filtering. Student endpoints only load question text and possible choices, keeping correct answer indexes hidden inside backend validation routines.
+2.  **CSRF Protection Bypass on APIs:**
+    *   Ensures headless frame-upload endpoints handle high-speed POST uploads without token validation bottlenecks.
+3.  **Route Consolidation Wrapper:**
+    *   Django URL handler serves the compiled SPA static assets directly on root paths, eliminating complex template mismatches.
+
+---
+
+## 5. Next Steps: AI Evaluation Roadmap
+
+To finalize the platform for production, we need to address the following testing and calibration items:
+
+1.  **Threat Calibration (ROC-AUC Curves):** Run diagnostic scripts (`scripts/test_pipeline.py`, `scripts/check_drift.py`) on simulated datasets to find optimal classification risk thresholds.
+2.  **Concurrency Optimization:** Profile backend database locks under multiple concurrent student frame uploads.
+3.  **Local Webcam Rate Tuning:** Optimize frame capture intervals (currently at ~250ms) to ensure smooth browser rendering and network efficiency.

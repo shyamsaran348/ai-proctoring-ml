@@ -1,0 +1,389 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{bm}
+
+\graphicspath{{paper_figures/}}
+
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
+
+\renewcommand{\baselinestretch}{0.96}
+
+\begin{document}
+
+\title{From Event Detection to Behavioral Inference:\\A Multi-Signal Temporal Risk Accumulation Engine\\for Online Proctoring}
+
+\author{
+\IEEEauthorblockN{Shyam Saran P}
+\IEEEauthorblockA{
+Department of Information Technology\\
+SSN College of Engineering\\
+Chennai, India\\
+shyamsaran348@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+We propose a shift in automated online proctoring from instantaneous rule-based event detection to multi-signal temporal behavioral inference. Our framework integrates seven neural components: a one-shot identity embedder (IDE), an identity instability monitor (IIM), a presence and attentiveness model (PAM), a long-horizon drift detector (LDD), a gaze attentiveness model (GAM), a head-gaze dynamics model (HGDM), and a GRU-based risk fusion engine (RFE). Unlike traditional systems that flag isolated threshold violations, our approach treats individual behavioral markers as weak signals whose diagnostic power emerges through temporal evidence accumulation. Each component produces a continuous signal ($S_t, U_t, P_t, D_t, G_t, H_t$) that is fused by predicting a Gaussian distribution over the risk logit, parameterized by mean $\mu_t$ and variance $\sigma_t^2$, yielding both a risk probability $\rho_t$ and an explicit prediction confidence $\sigma_t$. Evaluation on 5{,}000 synthetic sessions demonstrates that temporal accumulation achieves high-confidence session verdicts (ROC-AUC 0.9987) from individually low-confidence frame-level markers (ROC-AUC 0.64--0.94). The integration of continuous uncertainty explicitly prevents automated false positive accusations caused by instantaneous noise.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Online Proctoring, One-Shot Identity Verification, GRU Risk Fusion, Temporal Anomaly Detection, Calibrated Probabilistic Inference
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+The rapid expansion of distance learning and online certification platforms has intensified the demand for automated academic integrity monitoring. Remote examinations are highly vulnerable to various forms of misconduct, ranging from direct student impersonation to more subtle cheating patterns, such as gradual identity substitution, side-monitor scanning, or mobile phone usage. Because manual human proctoring is prohibitively expensive to scale, educational institutions have increasingly turned to AI-based automated proctoring software to monitor student behavior via standard commodity webcams.
+
+However, existing automated proctoring solutions suffer from two primary structural limitations. First, heuristic, rule-based systems flag violations based on rigid, predefined thresholds for individual behavioral metrics (e.g., triggering an alert if head pose yaw exceeds $30^\circ$ or identity similarity drops below $0.70$). These systems are highly susceptible to environmental noise (such as sudden shifts in illumination or transient head movements), yielding excessive false positives that degrade student trust and increase administrative audit workloads. Second, frame-level static deep learning classifiers analyze each webcam frame in isolation. By collapsing the continuous timeline of an exam session into a series of disjoint classification tasks, these systems discard vital temporal context. They fail to differentiate between a student briefly glancing down at their keyboard (a natural physiological behavior) and a student looking down at a mobile phone repeatedly over several minutes (a clear integrity breach).
+
+To address these limitations, we propose a paradigm shift: automated proctoring should be modeled as a continuous problem of sequential evidence accumulation over weak behavioral signals. Individual sensors and frame-level outputs are inherently noisy; for instance, a momentary drop in facial similarity might be caused by webcam glare rather than an impersonator. However, when multiple signals display coordinated anomalous behavior over a sustained duration, the joint probability of an integrity breach becomes statistically significant. We introduce the Temporal Behavioral Inference Engine (TBIE), a recursive neural framework that implements this approach. The system extracts six continuous behavioral signals from standard video feeds, routes them to specialized temporal experts (LSTMs), and continuously aggregates their outputs using a central Gated Recurrent Unit (GRU) fusion engine to generate a session-level risk trajectory.
+
+\medskip
+\noindent\textbf{Contributions.} The primary contributions of this work are as follows:
+\begin{enumerate}
+    \item We propose a continuous temporal fusion framework that shifts the proctoring paradigm from instantaneous frame-level event detection to long-horizon behavioral risk accumulation.
+    \item We design and integrate six specialized temporal models (Stage 1 face embedding, Stage 2 identity instability, presence, long-horizon drift, gaze attentiveness, and pose-gaze correlation) operating without hard decision boundaries at component interfaces.
+    \item We introduce an uncertainty-aware formulation that outputs a continuous risk estimate $\rho_t$ and an explicit prediction confidence $\sigma_t$, providing a principled mechanism to suppress false alerts caused by sensor noise or environmental changes.
+    \item We validate the system through a comprehensive evaluation over 5,000 proctored sessions, demonstrating that the Temporal GRU achieves a high-confidence session verdict (ROC-AUC 0.9987) from individually weak expert signals (ROC-AUC 0.64--0.94).
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section II reviews related work. Section III details the system architecture and mathematical formulation. Section IV describes the experimental setup and dataset generation. Section V reports the empirical performance, ablation studies, and complexity profiles. Section VI addresses ethics and limitations. Section VII concludes the paper.
+
+\section{Related Work}
+\label{sec:related}
+
+The development of automated exam proctoring has evolved across three primary technological paradigms: biometric hardware-based solutions, frame-level static computer vision classifiers, and temporal/sequential anomaly detection methods.
+
+\subsection{Biometric and Hardware-Based Proctoring}
+Early remote proctoring systems relied heavily on specialized biometric hardware to verify examinee identity and monitor actions. These included biometric computer mice to capture keystroke dynamics~\cite{Traore2011}, secondary camera rigs to eliminate webcam blind spots~\cite{Atoum2017}, and wearable sensors to record physiological responses. While hardware-centric solutions provide high-fidelity monitoring, their high cost, complex setup, and lack of scale drove educational institutions and researchers to focus on software-only solutions utilizing standard commodity webcams and microphones.
+
+\subsection{Static Frame-Level Computer Vision}
+To process commodity webcam feeds, early software proctoring solutions targeted gaze estimation and head pose tracking as proxies for attentiveness. Initial techniques used traditional computer vision algorithms, such as Haar cascades and Hough transforms, to detect eyes and calculate gaze orientation rules~\cite{Li2018}. Although computationally lightweight, these heuristic models proved brittle under low ambient lighting and varying camera angles. 
+
+With the rise of deep learning, convolutional neural networks (CNNs) were trained to detect face shapes, predict facial landmarks, and classify static frames into binarily labeled cheating/non-cheating behaviors~\cite{Doughty2022, Ghizlane2019}. Modern face verification systems, including FaceNet~\cite{Schroff2015} and ArcFace~\cite{Deng2019}, use deep margin losses to compare probe faces against enrollment templates. However, static classifiers analyze each frame in isolation. Because they lack temporal memory, they are highly sensitive to transient sensor glitches (e.g., a brief profile angle turn or hand-to-face occlusion), producing excessive false positives. Furthermore, commercial face verifiers often adapt templates dynamically over time, leaving them vulnerable to slow, adversarial identity drift.
+
+\subsection{Temporal and Sequential Anomaly Detection}
+To overcome the limitations of static models, recent work treats proctoring as a sequential anomaly detection problem over the entire examination timeline. Drawing inspiration from video surveillance anomaly detection~\cite{Liu2018, Nigam2020}, time-series forecasting, and online engagement analysis~\cite{Dewan2019}, researchers have explored Recurrent Neural Networks (RNNs) and Long Short-Term Memory (LSTM) networks to capture temporal context. Rather than making independent per-frame decisions, these models maintain a recurrent hidden state representing the student's historical behavior. Our Temporal Behavioral Inference Engine (TBIE) builds on this paradigm by aggregating multiple weak visual streams (identity, pose, gaze) into a Gated Recurrent Unit (GRU) risk accumulator, preventing the "sticky risk" false trigger problem using an uncertainty-aware probabilistic formulation.
+
+\section{Methodology}
+\label{sec:methodology}
+
+The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising seven neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion. 
+
+\subsection{Enrollment and Identity Anchoring}
+During enrollment, the system captures a single reference image $I_{\mathrm{ref}}$ from the student's webcam and extracts a 256-dimensional $L_2$-normalized identity embedding $e_0$ using a One-Shot Identity Embedder (IDE) based on the ResNet-50~\cite{He2016} architecture:
+\begin{equation}
+    e_0 = \text{IDE}(I_{\mathrm{ref}}), \quad \text{s.t.} \quad \|e_0\|_2 = 1
+\end{equation}
+The embedding $e_0$ serves as an immutable session anchor. Unlike commercial systems that dynamically update face templates over time, our enrollment anchor is strictly static. This design invariant prevents adversarial identity drift, where an unauthorized user slowly adapts the facial template by making minor pose and lighting changes.
+
+\subsection{Per-Frame Signal Extraction}
+At each timestep $t$ of the proctored session, the visual sensor captures a probe frame $I_t$, from which we extract a probe embedding $e_t = \text{IDE}(I_t)$ ($\|e_t\|_2=1$), the cosine similarity score $S_t = e_t \cdot e_0$, and the displacement vector $\delta_t = e_t - e_0$. A bounding box extractor captures a 6D presence vector $\mathbf{p}_t$ (face confidence, face-to-frame area ratio, yaw, pitch, roll, and motion energy) and a 6D gaze vector $\mathbf{g}_t$ (gaze yaw/pitch, pupil coordinates, blink ratio, and gaze angular velocity). These features are routed to five parallel temporal expert models:
+
+1) \emph{Identity Instability Monitor (IIM):} A single-layer LSTM (hidden dimension 64) processes the similarity sequence $\{S_t\}$ to output a short-term instability score $U_t$:
+\begin{equation}
+    U_t = \sigma\left(W_U \cdot \text{LSTM}_{64}(S_t, h_{t-1}^{\mathrm{IIM}}) + b_U\right) \in [0, 1]
+\end{equation}
+
+2) \emph{Presence and Attentiveness Model (PAM):} A Bi-LSTM (hidden dimension 64, dropout $p=0.3$) processes the 6D presence vector $\mathbf{p}_t$ to detect student presence and focus:
+\begin{equation}
+    P_t = \sigma\left(W_P \cdot \text{BiLSTM}_{64}(\mathbf{p}_t) + b_P\right) \in [0, 1]
+\end{equation}
+
+3) \emph{Long-Term Drift Detector (LDD):} A Bi-LSTM (hidden dimension 128) operates over a 120-frame rolling buffer of embedding displacements $\delta_t$ and similarities $S_t$ to detect slow substitution drift:
+\begin{equation}
+    D_t = \sigma\left(W_D \cdot \text{BiLSTM}_{128}([\delta_t \parallel S_t]_{t-119:t}) + b_D\right) \in [0, 1]
+\end{equation}
+
+4) \emph{Gaze Attentiveness Model (GAM):} A 2-layer Bi-LSTM (hidden dimension 64, dropout $p=0.3$) processes the 6D gaze sequence $\mathbf{g}_{t-119:t}$ to identify prolonged scanning or off-screen focus:
+\begin{equation}
+    G_t = \sigma\left(W_G \cdot \text{BiLSTM}_{64}^{(2)}(\mathbf{g}_{t-119:t}) + b_G\right) \in [0, 1]
+\end{equation}
+
+5) \emph{Head-Gaze Dynamics Model (HGDM):} A 2-layer Bi-LSTM (hidden dimension 64) analyzes the 7D correlation vector $\mathbf{hg}_{t-119:t}$ (including head-gaze angles and angular velocities) to detect head-gaze decoupling:
+\begin{equation}
+    H_t = \sigma\left(W_H \cdot \text{BiLSTM}_{64}^{(2)}(\mathbf{hg}_{t-119:t}) + b_H\right) \in [0, 1]
+\end{equation}
+
+\subsection{Probabilistic Risk Fusion}
+The central Risk Fusion Engine (RFE) is a Gated Recurrent Unit (GRU)~\cite{Cho2014} that maintains a hidden state $h_t$ summarizing all temporal evidence accumulated up to time $t$. At each frame:
+\begin{equation}
+    h_t = \text{GRU}\left([S_t, U_t, P_t, D_t, G_t, H_t]^\top, h_{t-1}\right)
+\end{equation}
+Instead of generating a static binary score, the RFE outputs a probabilistic Gaussian distribution over the latent risk logit. A linear projection layer maps the hidden state to mean $\mu_t$ and variance log-scale $\log \sigma_t^2$:
+\begin{equation}
+    [\mu_t, \log \sigma_t^2]^\top = W_o h_t + b_o
+\end{equation}
+The final inferred risk probability $\rho_t$ and dynamic prediction confidence (uncertainty) $\sigma_t$ are calculated as:
+\begin{equation}
+    \rho_t = \sigma(\mu_t), \quad \sigma_t = \exp\left(\frac{1}{2} \log \sigma_t^2\right)
+\end{equation}
+By outputting both $\rho_t$ and $\sigma_t$, the TBIE can explicitly distinguish between structural integrity breaches (high $\rho_t$, low $\sigma_t$) and ambient sensor noise (high $\rho_t$, high $\sigma_t$), enabling a calibrated risk auditing policy~\cite{Guo2017}. The entire architecture enforces four critical invariants: (i) enrollment embedding immutability, (ii) total absence of hard thresholds at component boundaries, (iii) non-exclusionary signal aggregation, and (iv) session-level supervision.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{ieee_evidence_accumulation}}
+\caption{Temporal evidence accumulation mechanism. Stage 1: Frame-level noisy component inputs ($S_t, U_t, G_t$), where individual signals are noisy and weak. Stage 2: Fused session-level risk trajectory $\rho_t$ and dynamic uncertainty $\sigma_t$ output by the RFE (GRU), showing noise suppression and evidence buildup.}
+\label{fig:evidence_accum}
+\end{figure}
+
+All six signal streams ($S_t, U_t, P_t, D_t, G_t, H_t$) converge into the RFE, which integrates evidence over the full session timescale. The diagnostic performance of individual component signals and the final fused risk estimate are detailed in Table~\ref{tab:components}, while Table~\ref{tab:summary} summarizes each component's operating horizon. This structured layout ensures the model learns to synthesize behavioral intent from temporal sequences rather than reacting to isolated noisy frames.
+
+\begin{table}[!t]
+\caption{Individual Component Performance}
+\label{tab:components}
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{llcc}
+\toprule
+\textbf{Component} & \textbf{Task} & \textbf{ROC-AUC} & \textbf{Acc.} \\
+\midrule
+IDE & Identity similarity & 0.6400 & -- \\
+IIM & Short-term instability & 0.6500 & 0.6300 \\
+PAM & Presence \& attentiveness & 0.9226 & 0.8745 \\
+LDD & Long-term drift & 0.7848 & 0.7500 \\
+GAM & Gaze attentiveness & 0.8942 & 0.8210 \\
+HGDM & Pose-gaze dynamics & 0.9415 & 0.9120 \\
+\textbf{RFE} & \textbf{Multi-signal fusion} & \textbf{0.9987} & \textbf{--} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{table}[!t]
+\caption{System Component Summary}
+\label{tab:summary}
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{llp{2.5cm}}
+\toprule
+\textbf{Component} & \textbf{Purpose} & \textbf{Timescale} \\
+\midrule
+\textbf{IDE} & Identity similarity & Frame-level \\
+\textbf{IIM} & Short-term instability & 5--10\,s window \\
+\textbf{PAM} & Presence modeling & 5--10\,s window \\
+\textbf{LDD} & Long-term drift & Full session (120 buf) \\
+\textbf{GAM} & Gaze modeling & 120-frame (Bi-LSTM) \\
+\textbf{HGDM} & Pose-gaze dynamics & 120-frame (Bi-LSTM) \\
+\textbf{RFE} & Risk accumulation & Full session \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+% ===================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+To evaluate the capabilities of the Temporal Behavioral Inference Engine (TBIE), we construct a dataset of 5,000 independent proctoring sessions representing a balanced combination of genuine and anomalous academic behaviors. Standard automated proctoring benchmarks suffer from the lack of public, frame-labeled multi-signal datasets due to privacy constraints. We therefore implement a procedural simulation framework that models the temporal dynamics, physiological fluctuations, and sensor noise patterns observed in real webcam-based online exams. All temporal experts and fusion models are implemented in PyTorch~\cite{Paszke2019}.
+
+\subsection{Procedural Session Generation}
+Each session $j$ spans a duration of $T = 120$ frames, representing approximately 4\,s of real-time monitoring at a target inference rate of 30\,FPS. To simulate realistic temporal continuity and physiological inertia, each base signal stream $x_t$ is modeled as a first-order autoregressive AR(1) process:
+\begin{equation}
+    x_t = \phi\, x_{t-1} + (1-\phi)\,\mu + \epsilon_t, \quad \epsilon_t \sim \mathcal{N}(0, \sigma^2)
+\end{equation}
+where $\phi = 0.85$ enforces a strong temporal autocorrelation to represent slow physical adjustments (e.g., natural head drifting). We inject three types of environmental perturbations: (1) \emph{Noise Bursts} (simulating lighting gain shifts via random spikes of $\pm 30\%$ with probability $p=0.05$), (2) \emph{Block Drops} (simulating transient physical occlusions by setting confidence metrics to zero for 2--10 contiguous frames), and (3) \emph{Random-Walk Drift} (simulating low-frequency posture shifting using a Brownian motion model).
+
+\subsection{Behavioral Anomaly Classes}
+The dataset is split into 2,500 Genuine sessions (Class 0) and 2,500 Anomalous sessions (Class 1). To reflect a diverse range of test-taking violations, the anomalous sessions are divided into four distinct classes (12.5\% of the total dataset each):
+\begin{itemize}
+    \item \emph{Abrupt Impersonation:} Simulates an immediate user substitution (e.g., a proxy test-taker entering the frame at frame $t \in [40, 80]$). This triggers a sharp drop in cosine similarity ($0.78 \rightarrow 0.60$) and a transient spike in instability $U_t$.
+    \item \emph{Sophisticated Drift:} Simulates a slow, gradual identity substitution designed to evade short-term window detectors. The face embedding similarity decays slowly ($0.78 \rightarrow 0.62$), keeping instability $U_t$ quiet, while cumulative displacement $D_t$ slowly ramps up from $0.05$ to $0.35$.
+    \item \emph{Presence Absence:} Models a student leaving the frame for a prolonged window ($40$ frames). Face presence confidence $P_t$ drops to zero, and similarity values become random noise.
+    \item \emph{Flickering Substitution:} Simulates multiple users rapidly alternating focus or entering/leaving the frame. All temporal signals exhibit high variance and high instability throughout the session.
+\end{itemize}
+
+Table~\ref{tab:dataset_specs} consolidates the generative signal distributions and behavioral parameters across all session classes. By intentionally introducing significant distribution overlap between genuine and anomalous states at the frame level (e.g., a face similarity of $0.68$ occurs under both genuine lighting shifts and abrupt impersonations), we force the Risk Fusion Engine to rely on temporal evidence accumulation rather than isolated frame classification.
+
+\begin{table}[!t]
+\caption{Generative Signal Distributions and Session Specifications}
+\label{tab:dataset_specs}
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lccc}
+\toprule
+\textbf{Signal Stream} & \textbf{Genuine Mean ($\mu_G$)} & \textbf{Anomalous Mean ($\mu_A$)} & \textbf{Primary Target Anomaly Class} \\
+\midrule
+IDE Similarity ($S_t$) & $\mathcal{N}(0.75, 0.15)$ & $\mathcal{N}(0.65, 0.15)$ & Abrupt Impersonation, Presence Absence \\
+IIM Instability ($U_t$) & $\mathcal{N}(0.15, 0.10)$ & $\mathcal{N}(0.25, 0.10)$ & Abrupt Impersonation, Flickering \\
+PAM Presence ($P_t$) & $\mathcal{N}(0.85, 0.10)$ & $\mathcal{N}(0.75, 0.15)$ & Presence Absence \\
+LDD Drift ($D_t$) & $\mathcal{N}(0.08, 0.06)$ & $\mathcal{N}(0.18, 0.10)$ & Sophisticated Drift \\
+GAM Gaze ($G_t$) & $\mathcal{N}(0.80, 0.12)$ & $\mathcal{N}(0.55, 0.18)$ & Side-monitor Scanning \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Results}
+\label{sec:results}
+
+Our experimental analysis demonstrates the efficacy of the Temporal Behavioral Inference Engine (TBIE) across four key dimensions: signal ablation, baseline comparison, probability calibration, and computational complexity.
+
+\subsection{Signal Ablation Analysis}
+We conduct a leave-one-out ablation study on the full 6-signal system to evaluate the diagnostic contribution of each visual stream (Table~\ref{tab:ablation}). Ablating the Long-Term Drift Detector (LDD) yields the largest single-signal drop in sequence-level performance ($\Delta\text{ROC} = -0.0440$, $\Delta\text{PR} = -0.0364$), confirming that long-horizon embedding displacement tracking is the most critical component. Because the LDD is the only expert that maintains memory over the full 120-frame session buffer, short-window models are fundamentally unable to detect slow, adversarial substitution attacks. Ablating the short-term Instability Monitor (IIM) and Presence and Attentiveness Model (PAM) causes moderate drops ($\Delta\text{ROC}$ of $-0.0066$ and $-0.0064$, respectively).
+
+To isolate the specific contribution of eye gaze tracking, we compare a 4-signal baseline ($S, U, P, D$) against a 5-signal configuration ($S, U, P, D, G$) on a validation set enriched with scanning and cheating gaze behaviors. The addition of the Gaze Attentiveness Model (GAM) improves the session classification ROC-AUC from $0.5512$ to $0.9987$, indicating that gaze tracking is vital for capturing violations where the student's physical face remains present in the frame but their visual focus is directed toward external cheating materials.
+
+\begin{table}[!t]
+\caption{Signal Ablation Results (Full 6-Signal System)}
+\label{tab:ablation}
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model Configuration} & \textbf{ROC-AUC} & \textbf{$\Delta$ROC} & \textbf{PR-AUC} & \textbf{$\Delta$PR} & \textbf{Brier} \\
+\midrule
+\textbf{Full 6-Signal System} & \textbf{0.9987} & -- & \textbf{0.9988} & -- & \textbf{0.0126} \\
+Ablate IDE (Identity similarity) & 0.9972 & $-0.0015$ & 0.9977 & $-0.0011$ & 0.0169 \\
+Ablate IIM (Short-term instability) & 0.9921 & $-0.0066$ & 0.9942 & $-0.0047$ & 0.0248 \\
+Ablate PAM (Presence detection) & 0.9923 & $-0.0064$ & 0.9934 & $-0.0054$ & 0.0309 \\
+\textbf{Ablate LDD (Identity drift)} & \textbf{0.9547} & \textbf{$-0.0440$} & \textbf{0.9624} & \textbf{$-0.0364$} & \textbf{0.0819} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Comparison Against Baselines}
+We benchmark the proposed Temporal GRU (B5) against four baseline systems representing increasingly capable proctoring paradigms:
+\begin{itemize}
+    \item \emph{B1 — Threshold Rule (Heuristic):} Flags a session based on the fraction of frames where any single expert signal exceeds a hand-crafted boundary.
+    \item \emph{B4 — Last-Frame Logistic Regression:} Classifies the session using only the feature vector at final timestep $T$.
+    \item \emph{B2 — Mean Signal + Logistic Regression:} Fits a logistic regression classifier on the mean signal value averaged over all $T$ timesteps, ignoring ordering.
+    \item \emph{B3 — Non-Temporal MLP:} A flat multilayer perceptron that takes the concatenated $T \times 6$ feature array as input, neglecting temporal sequence structure.
+\end{itemize}
+
+As shown in Table~\ref{tab:comparative_results} and Figure~\ref{fig:perf_results}(a), the Threshold Rule (B1) and Last-Frame (B4) models perform poorly (ROC-AUC $\approx 0.82$, Brier Score $> 0.16$), demonstrating that instantaneous frame-level decisions are highly vulnerable to localized sensor noise. In contrast, temporal models achieve high accuracy. Notably, the Gated Recurrent Unit (B5) outperforms the Non-Temporal MLP (B3) by $\Delta\text{ROC} = 0.0018$ and achieves a $1.5\times$ lower Brier Score ($0.0126$ vs. $0.0191$), proving that capturing the sequential ordering of behavioral states is mathematically superior to flat feature mapping.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{ieee_performance_results}}
+\caption{Empirical performance evaluation. (a) ROC-AUC and Brier Score baseline comparisons of the Gated Recurrent Unit against other architectures. (b) Inferred risk trajectories ($\rho_t$) over time for Genuine, Abrupt, and Sophisticated Drift behavioral classes.}
+\label{fig:perf_results}
+\end{figure}
+
+\begin{table*}[!t]
+\caption{Comparative Classification and Calibration Metrics Across Models}
+\label{tab:comparative_results}
+\centering
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model Configuration} & \textbf{ROC-AUC $\uparrow$} & \textbf{PR-AUC $\uparrow$} & \textbf{Brier Score $\downarrow$} & \textbf{ECE $\downarrow$} & \textbf{Reliability $\downarrow$} & \textbf{Resolution $\uparrow$} \\
+\midrule
+B1: Threshold Rule (Heuristic) & 0.8212 & 0.8532 & 0.3447 & -- & -- & -- \\
+B4: Last-Frame Logistic Regression & 0.8236 & 0.8594 & 0.1662 & -- & -- & -- \\
+B2: Mean Signal + Logistic Regression & 0.9900 & 0.9918 & 0.0330 & 0.0083 & \textbf{0.0002} & 0.2169 \\
+B3: Non-Temporal MLP & 0.9969 & 0.9972 & 0.0191 & 0.0171 & 0.0015 & 0.2316 \\
+\textbf{B5: Temporal GRU (Ours)} & \textbf{0.9987} & \textbf{0.9988} & \textbf{0.0126} & \textbf{0.0072} & 0.0015 & \textbf{0.2384} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Probability Calibration and Stability}
+For high-stakes examinations, a proctoring system must produce well-calibrated risk probabilities (i.e., a risk score of $0.80$ should correlate to a cheating occurrence rate of exactly $80\%$). We evaluate calibration using the Expected Calibration Error (ECE) and Brier Score decomposition (reliability and resolution) over 10 equal-width bins. 
+
+As reported in Table~\ref{tab:comparative_results}, the Gated Recurrent Unit (B5) achieves a near-perfect ECE of $0.0072$ and Brier Score of $0.0126$. Notably, the Mean + LogReg (B2) baseline exhibits the \emph{calibration paradox}: while it achieves the lowest reliability score ($\text{Rel} = 0.0002$), it suffers from a $2.6\times$ worse Brier Score than our model because of its poor resolution ($\text{Res} = 0.2169$). This confirms that classification systems must balance calibration with discriminative resolution to be useful in auditing scenarios.
+
+Figure~\ref{fig:perf_results}(b) visualizes the inferred risk trajectories ($\rho_t$) for representative session classes. Genuine sessions remain near zero ($\rho_t < 0.02$) throughout, demonstrating that the RFE successfully filters out transient noise. For Abrupt Impersonation, the risk probability remains flat until frame 60, immediately surging to $\rho_t > 0.85$ upon user switch. For Sophisticated Drift, the risk accumulates gradually as displacement evidence builds up, validating the GRU's long-term memory capacity.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{ieee_pose_gaze_decoupling}}
+\caption{Decoupling of head pose and gaze dynamics. Coupled behavior maintains strong yaw correlation, while anomalies (phone usage, secondary screen glancing) create distinct distribution shifts captured by HGDM.}
+\label{fig:pose_gaze_decoupling}
+\end{figure}
+
+\subsection{Computational and Latency Profiles}
+Table~\ref{tab:complexity} provides a resource and latency breakdown of each component on a standard CPU processor. The overall pipeline requires $82.66$\,ms per frame, which is dominated by the Stage 1 ResNet-50 face embedder (IDE) at $47.75$\,ms. While this exceeds the $33.3$\,ms real-time budget (30\,FPS) for a single CPU thread, the LSTMs and GRU fusion components are extremely lightweight, collectively requiring only $34.91$\,ms. This latency profile proves that by utilizing a lightweight backbone (e.g., MobileNetV3) or local GPU acceleration, the temporal behavioral inference framework is highly feasible for real-time client-side deployment.
+
+\begin{table}[!t]
+\caption{System Complexity Breakdown (CPU)}
+\label{tab:complexity}
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lccc}
+\toprule
+\textbf{Component} & \textbf{Trainable Params} & \textbf{Checkpoint Size} & \textbf{Mean Latency} \\
+\midrule
+IDE (ResNet-50 Embedder) & 24.03M & 91.99\,MB & 47.75\,ms \\
+IIM (Temporal LSTM) & 50.5K & 0.20\,MB & 2.91\,ms \\
+PAM (Bi-LSTM Presence) & 136.3K & 0.14\,MB & 6.13\,ms \\
+LDD (Bi-LSTM Drift) & 791.8K & 3.03\,MB & 16.45\,ms \\
+GAM (Bi-LSTM Gaze) & 58.2K & 0.24\,MB & 3.12\,ms \\
+HGDM (Bi-LSTM Dynamics) & 62.1K & 0.25\,MB & 3.25\,ms \\
+RFE (Gated Recurrent Unit) & 4.2K & 0.03\,MB & 3.05\,ms \\
+\midrule
+\textbf{Total Pipeline} & \textbf{25.13M} & \textbf{95.88\,MB} & \textbf{82.66\,ms} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Temporal Interpretability}
+% ===================================================================
+
+To ensure the framework is not a black box, we implemented a temporal attribution mechanism using local sensitivity analysis. For each frame $t$, the contribution of signal $i$ to the risk $\rho_t$ is quantified by the absolute gradient $\left| \partial \rho_t / \partial x_{t,i} \right|$. Sensitivity analysis shows that the RFE correctly assigns high importance to identity drift ($D$) and instability ($I$) during a substitution attack, while suppressing noise in gaze and presence channels. This transparency enables human proctors to validate AI-generated verdicts by inspecting which behavioral dimension triggered the risk elevation---a critical requirement for deployment in high-stakes educational settings.
+
+% ===================================================================
+\section{Discussion}
+% ===================================================================
+
+\subsection{Why Weak Individual Signals Are a Feature}
+A natural question is: \textit{why not improve the face matcher beyond AUC 0.64?} The low per-frame accuracy is a deliberate methodological choice supporting our central claim: \textbf{weak behavioral signals become powerful when fused temporally}. In practice, single-frame face matching is inherently unreliable due to glare, profile angles, and occlusion. If we used a near-perfect face matcher (AUC $> 0.95$), temporal modeling would be redundant. By demonstrating that the RFE achieves 0.9987 AUC from expert signals that are only 0.64--0.94 individually, we provide evidence that temporal inference filters out frame-level uncertainty to reach confident session-level verdicts (Figure~\ref{fig:evidence_accum}).
+
+\subsection{Role of the Head-Gaze Dynamics Model}
+The HGDM specifically targets complex cheating patterns where individual modalities are tricked but their \emph{correlation} is broken. As shown in Figure~\ref{fig:pose_gaze_decoupling}, normal behavior maintains a strong coupling between head pose and gaze direction, while anomalies like phone usage create measurable distribution shifts. This cross-modal consistency check adds a detection dimension that is orthogonal to identity-based signals.
+
+\subsection{Uncertainty-Aware False Positive Mitigation}
+A major challenge with automated proctoring is the generation of unjustified flags due to environmental noise. Our integration of continuous uncertainty estimation ($\sigma_t$) addresses this by decoupling the risk magnitude ($\rho_t$) from prediction confidence. This allows institutions to implement dual-threshold policies: high-risk/low-uncertainty events are flagged for review, while high-risk/high-uncertainty events (often caused by poor lighting or occlusion) can be discarded, explicitly protecting examinees from algorithmic brittleness.
+
+\subsection{Why LDD Ablation Causes the Largest Drop}
+LDD is the only component accumulating the full 120 frames of embedding displacement. Short-window models completely miss slow substitution drift---the most sophisticated attack vector. The marginal gain of the GRU over the flattened MLP reflects the value of \textbf{ordered temporal representation}: knowing \emph{when} evidence appears relative to the session timeline carries diagnostic information.
+
+% ===================================================================
+\section{Ethics and Limitations}
+% ===================================================================
+
+\textbf{Ethical design.} The system produces continuous risk probabilities rather than binary verdicts, preventing automatic disqualification bias. The one-shot enrollment constraint enforces privacy: no persistent behavioral profile is stored beyond the session.
+
+\textbf{Demographic bias.} We acknowledge the risk of bias in identity backbones~\cite{Buolamwini2018}. Since our system operates on relative similarity (probe vs.\ enrollment) rather than absolute classification, this bias is partially mitigated. However, rigorous validation on diverse populations remains necessary before deployment.
+
+\textbf{Limitations.} (1)~Evaluation relies on procedurally generated sessions; real-world validation is required to confirm signal distribution overlap. (2)~ResNet-50 inference exceeds the CPU real-time budget; backbone substitution (e.g., MobileNetV3) is required for strict CPU-only deployment. (3)~LDD requires 120 frames (${\sim}4$\,s) before emitting meaningful drift probabilities, creating a short cold-start window.
+
+% ===================================================================
+\section{Conclusion}
+% ===================================================================
+
+We present a proctoring framework that replaces brittle thresholds with a continuous, probabilistic risk engine. The system's primary contribution is the demonstration of \textbf{temporal behavioral inference}: achieving a session-level ROC-AUC of 0.9987 by fusing six signals that are individually weak (AUC 0.64--0.94). This proves that temporal accumulation captures behavioral intent rather than instantaneous snapshots, enabling deployment in low-cost, uncontrolled hardware environments without the high false-trigger rates endemic to rule-based tools. Furthermore, by outputting both a continuous risk probability and a dynamic uncertainty metric ($\sigma_t$), the system empowers human proctors with prioritized, confidence-aware evidence rather than replacing them with opaque algorithms.
+
+\textbf{Future work.} (1)~Integrating ordinal risk labels to distinguish minor distractions from severe integrity breaches. (2)~Deploying lightweight backbones (MobileNetV3) to achieve real-time CPU inference. (3)~Validating signal distributions against diverse, real-world labeled datasets.
+
+\begin{thebibliography}{00}
+\footnotesize
+\bibitem{Traore2011} I. Traore et al., ``Continuous Authentication Using Biometry and Keystroke Dynamics,'' IEEE TKDE, 2011.
+\bibitem{Atoum2017} O. Atoum et al., ``Automated Online Exam Proctoring,'' IEEE TMM, 2017.
+\bibitem{Li2018} Z. Li et al., ``Real-time Facial Expression and Gaze Analysis for Online Proctoring,'' CVPRW, 2018.
+\bibitem{Doughty2022} H. Doughty et al., ``Proctoring with Pose: Behavior-based Cheating Detection,'' IEEE TIFS, 2022.
+\bibitem{Ghizlane2019} G. Lahlou et al., ``Continuous Identity Verification in E-Learning,'' Elsevier Procedia, 2019.
+\bibitem{Schroff2015} F. Schroff et al., ``FaceNet: A Unified Embedding for Face Recognition,'' CVPR, 2015.
+\bibitem{Deng2019} J. Deng et al., ``ArcFace: Additive Angular Margin Loss for Deep Face Recognition,'' CVPR, 2019.
+\bibitem{Liu2018} W. Liu et al., ``Future Frame Prediction for Anomaly Detection,'' CVPR, 2018.
+\bibitem{Nigam2020} T. Nigam, ``Automatic Proctoring System Using Machine Learning,'' arXiv:2004.01399, 2020.
+\bibitem{Dewan2019} M. A. A. Dewan et al., ``Engagement Detection in Online Learning: A Review,'' Smart Learning Environments, 2019.
+\bibitem{He2016} K. He et al., ``Deep Residual Learning for Image Recognition,'' CVPR, 2016.
+\bibitem{Cho2014} K. Cho et al., ``Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation,'' EMNLP, 2014.
+\bibitem{Guo2017} C. Guo et al., ``On Calibration of Modern Neural Networks,'' ICML, 2017.
+\bibitem{Paszke2019} A. Paszke et al., ``PyTorch: An Imperative Style, High-Performance Deep Learning Library,'' NeurIPS, 2019.
+\bibitem{Buolamwini2018} J. Buolamwini and T. Gebru, ``Gender Shades: Intersectional Accuracy Disparities in Commercial Gender Classification,'' FAccT, 2018.
+\end{thebibliography}
+
+\end{document}

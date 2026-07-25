@@ -21,7 +21,7 @@ echo -e "${PURPLE}===================================================${NC}"
 # Automatically set PYTHONPATH to include the root directory
 # This resolves "ModuleNotFoundError: No module named 'ml'" and other path issues.
 export PROJ_ROOT=$(pwd)
-export PYTHONPATH=$PYTHONPATH:$PROJ_ROOT:$PROJ_ROOT/legacy_system
+export PYTHONPATH=$PYTHONPATH:$PROJ_ROOT:$PROJ_ROOT/django_backend
 echo -e "${BLUE}[1/3] Calibrating Environment Paths...${NC}"
 echo -e "      PYTHONPATH: $PYTHONPATH"
 
@@ -57,11 +57,11 @@ read -p "Selection: " choice
 case $choice in
     1)
         echo -e "${GREEN}Launching Sentinel Backend...${NC}"
-        cd legacy_system && python3 manage.py runserver
+        cd django_backend && python3 manage.py runserver
         ;;
     2)
         echo -e "${GREEN}Launching Sentinel Frontend (Vite)...${NC}"
-        cd react_proctoring_app && npm run dev
+        cd react_frontend && npm run dev
         ;;
     3)
         echo -e "${GREEN}Running Sentinel Diagnostics...${NC}"
