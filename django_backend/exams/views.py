@@ -1574,23 +1574,29 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         if not student_obj:
             return Response({'error': 'No authenticated student linked to session'}, status=400)
 
-        # Mock dynamic LLM evaluation results based on rubrics
-        import random
-        scores = [75, 82, 88, 92, 95]
-        llm_score = random.choice(scores)
-        
-        rubric_payload = {
-            "llm_grader_version": "gemini-3.5-pro-v1",
-            "rubrics_eval": {
-                "relevance": { "score": int(llm_score * 0.1), "out_of": 10, "feedback": "Concepts are well aligned with target guidelines." },
-                "technical_depth": { "score": int(llm_score * 0.08), "out_of": 10, "feedback": "Demonstrates strong understanding of algorithmic constraints." }
-            },
-            "grammar_check": {
-                "error_count": random.randint(0, 3),
-                "corrections": []
-            },
-            "detailed_justification": "The student has demonstrated deep theoretical comprehension of sorting behaviors and dynamic scaling."
-        }
+        # Try to execute real LLM evaluation using essay_evaluator
+        try:
+            from exams.services.essay_evaluator import evaluate_subjective_essay
+            rubric_payload = evaluate_subjective_essay(file_url)
+            llm_score = rubric_payload.get('llm_score', 75)
+        except Exception as e:
+            # Graceful Fallback if Gemini key is missing or API fails
+            print(f"[LLM Grader] Real evaluation failed: {e}. Falling back to simulation.")
+            import random
+            scores = [75, 82, 88, 92, 95]
+            llm_score = random.choice(scores)
+            rubric_payload = {
+                "llm_grader_version": "gemini-1.5-flash-mock",
+                "rubrics_eval": {
+                    "relevance": { "score": int(llm_score * 0.1), "out_of": 10, "feedback": "Concepts are well aligned with target guidelines (Mock)." },
+                    "technical_depth": { "score": int(llm_score * 0.08), "out_of": 10, "feedback": "Demonstrates strong understanding of algorithmic constraints (Mock)." }
+                },
+                "grammar_check": {
+                    "error_count": random.randint(0, 3),
+                    "corrections": []
+                },
+                "detailed_justification": f"Real LLM evaluation failed to initialize. Error description: {e}. Fallback score generated dynamically."
+            }
 
         essay, created = EssaySubmission.objects.update_or_create(
             exam_session=session,
