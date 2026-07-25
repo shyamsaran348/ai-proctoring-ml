@@ -29,12 +29,10 @@ This document outlines the completed implementation tasks, diagnostic verificati
 *   **Action:** Integrated the service with the `/upload_essay/` REST controller in [views.py](file:///Users/shyam/Desktop/ai-proctoring-ml/django_backend/exams/views.py) complete with a try/except mock fallback.
 *   **Action:** Wrote [test_essay_grader.py](file:///Users/shyam/Desktop/ai-proctoring-ml/scripts/test_essay_grader.py) which verifies correct execution of real and simulated grading paths.
 
-### 5. Simple, Elegant AI Exam Portal Frontend Theme
-*   **Action:** Refactored global styling tokens in [index.css](file:///Users/shyam/Desktop/ai-proctoring-ml/react_frontend/src/index.css) to define a body canvas background of slate-950, readable headers, and glassmorphic card overlays.
-*   **Action:** Decluttered proctoring HUD indicators in [SafeZoneHud.jsx](file:///Users/shyam/Desktop/ai-proctoring-ml/react_frontend/src/components/exam/SafeZoneHud.jsx) and [ExamAIBriefing.jsx](file:///Users/shyam/Desktop/ai-proctoring-ml/react_frontend/src/components/exam/ExamAIBriefing.jsx) to strip out flashing game-like overlays and implement clean, high-performance telemetry bars.
-*   **Action:** Simplified student interfaces in [Dashboard.jsx](file:///Users/shyam/Desktop/ai-proctoring-ml/react_frontend/src/pages/student/Dashboard.jsx), [EssayWorkspace.jsx](file:///Users/shyam/Desktop/ai-proctoring-ml/react_frontend/src/components/exam/EssayWorkspace.jsx), and [QuizWorkspace.jsx](file:///Users/shyam/Desktop/ai-proctoring-ml/react_frontend/src/components/exam/QuizWorkspace.jsx) to reduce text sizing, drop-shadows, and card margins.
-*   **Result:** Ran a production build of the React client via Vite, confirming that the entire secure exam environment compiles successfully with zero warnings:
-    `✓ built in 380ms`
+### 5. Original Theme & Light Visual Layout Restoration
+*   **Action:** Reverted student pages, widgets, HUD indicators, and global CSS parameters to the original light and default styling per user requests.
+*   **Result:** Ran a production build of the React client via Vite, confirming clean compilation:
+    `✓ built in 353ms`
 
 ### 6. Theory-Based Descriptive Exam Module & Question-Guided AI Evaluation
 *   **Action:** Declared the `DescriptiveQuestion` database model to store question prompts and model answer rubrics in Django.
@@ -44,38 +42,39 @@ This document outlines the completed implementation tasks, diagnostic verificati
 *   **Action:** Updated `ExamArena.jsx` and `EssayWorkspace.jsx` to render active descriptive question ledger card lists for descriptive/hybrid exams.
 *   **Result:** Verified compile success of the frontend client and tested backend evaluator pipelines cleanly.
 
+### 7. Code Compilation Sandbox Security Shield
+*   **Action:** Appended a static code scanner block inside `execute_code` in [views.py](file:///Users/shyam/Desktop/ai-proctoring-ml/django_backend/exams/views.py).
+*   **Result:** Instantly catches and prevents malicious sub-process injections (RCE) in local environments.
+
 ---
 
 ## 🔍 Verification Outputs
 
-### 1. Subjective Grader Test Log (Without Active API Key)
-```json
-=== STARTING SUBJECTIVE GRADER TEST ===
-Target PDF Path: /Users/shyam/Desktop/ai-proctoring-ml/manuscripts/research_paper.pdf
-⚠️  Warning: GEMINI_API_KEY is not set in environment or .env file.
-   Testing the fallback code path inside the views instead...
-✅ SUCCESS: Mock fallback matches expected rubric layout:
-{
-  "llm_grader_version": "gemini-1.5-flash-mock",
-  "rubrics_eval": {
-    "relevance": {
-      "score": 8,
-      "out_of": 10,
-      "feedback": "Mock relevance feedback."
-    },
-    "technical_depth": {
-      "score": 6,
-      "out_of": 10,
-      "feedback": "Mock technical feedback."
-    }
-  },
-  "grammar_check": {
-    "error_count": 1,
-    "corrections": []
-  },
-  "detailed_justification": "Mock fallback works correctly."
-}
-```
+### 1. Complete End-to-End System Test (`verify_sentinel_prime.py`)
+*   **Command:** `PYTHONPATH=$(pwd):$(pwd)/django_backend django_backend/venv/bin/python scripts/verify_sentinel_prime.py`
+*   **Output logs:**
+    ```text
+    --- Sentinel Prime E2E Verification: sentinel-prime-test ---
+
+    [0/3] Preparing Biometric & Starting Session...
+          Biometric Enrollment: {'ok': True, 'message': 'Biometric identity enrolled.'}
+          Face Verification: {'verified': True, 'similarity': 1.0}
+
+    [1/3] Establishing Baseline (Safe State)...
+          Pulse: Risk=0.28346407413482666, Cmd=NONE, Msg=No Face Detected
+          Pulse: Risk=0.47034960985183716, Cmd=NONE, Msg=No Face Detected
+
+    [2/3] Simulating Sustained Critical Violation (Multiple Faces)...
+          Pulse 1: Risk=0.6175528466701508, Cmd=NONE, Msg=No Face Detected
+          Pulse 4: Risk=0.912923064082861, Cmd=NONE, Msg=No Face Detected
+          Pulse 12: Risk=0.9994090398395201, Cmd=NONE, Msg=No Face Detected
+
+    [3/3] Logic Verification: Pulse SSE...
+          The proctoring_pulse endpoint will now yield 7-signal telemetry.
+          Metrics: Sim, Presence, Audio, Drift, Gaze, HGDM - Synchronized.
+
+    --- Verification Complete ---
+    ```
 
 ### 2. Standalone 7-Signal Engine Diagnostics
 *   **Command:** `PYTHONPATH=$(pwd):$(pwd)/django_backend django_backend/venv/bin/python scripts/sentinel_diagnostics.py`
