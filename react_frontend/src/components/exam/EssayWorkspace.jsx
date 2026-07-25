@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Upload, FileText, CheckCircle2, AlertCircle, RefreshCw, Cpu, Award, BookOpen, AlertTriangle } from 'lucide-react';
 import api from '../../services/api';
 
-export default function EssayWorkspace({ sessionId, problemId }) {
+export default function EssayWorkspace({ sessionId, problemId, descriptiveQuestions = [] }) {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [scanStep, setScanStep] = useState(0);
@@ -82,7 +82,7 @@ export default function EssayWorkspace({ sessionId, problemId }) {
   ];
 
   return (
-    <div className="flex flex-col h-full bg-[#1e293b] rounded-3xl overflow-hidden shadow-2xl border border-slate-700/80 text-white p-6 relative">
+    <div className="flex flex-col h-full bg-slate-900/30 rounded-xl overflow-hidden shadow-2xl border border-slate-800/80 text-white p-6 relative">
       <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl -mr-32 -mt-32"></div>
 
       {/* Header */}
@@ -99,6 +99,26 @@ export default function EssayWorkspace({ sessionId, problemId }) {
           </span>
         )}
       </div>
+
+      {/* Descriptive Questions Prompt List */}
+      {!uploading && descriptiveQuestions && descriptiveQuestions.length > 0 && (
+        <div className="mb-6 bg-slate-900/40 p-4 rounded-xl border border-slate-800/80 z-10 shrink-0 animate-in fade-in duration-300">
+          <h4 className="text-[10px] font-semibold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5 mb-3">
+            <BookOpen size={13} /> Active Question Prompts ({descriptiveQuestions.length})
+          </h4>
+          <div className="space-y-2 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
+            {descriptiveQuestions.map((dq, idx) => (
+              <div key={dq.id || idx} className="flex gap-3 text-[11px] bg-slate-950/20 p-2.5 rounded-lg border border-slate-900/60">
+                <span className="font-mono text-indigo-450 font-bold shrink-0">Q{idx + 1}.</span>
+                <div className="flex-1">
+                  <p className="text-slate-200 leading-relaxed font-medium">{dq.question_text}</p>
+                  <p className="text-[9px] text-slate-500 font-mono mt-1">Weight: {dq.max_marks} Marks</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Main Workspace Area */}
       <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 z-10">

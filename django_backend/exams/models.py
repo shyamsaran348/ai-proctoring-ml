@@ -104,7 +104,8 @@ class Contest(models.Model):
     CONTEST_TYPE = [
         ('coding', 'Coding Only'),
         ('mcq', 'MCQ Only'),
-        ('hybrid', 'Hybrid (Coding + MCQ)'),
+        ('descriptive', 'Descriptive Only'),
+        ('hybrid', 'Hybrid (Coding + MCQ + Descriptive)'),
     ]
     
     VISIBILITY = [
@@ -518,3 +519,16 @@ class EssaySubmission(models.Model):
 
     def __str__(self):
         return f"Essay - {self.student.username} - Score: {self.llm_score}"
+
+
+class DescriptiveQuestion(models.Model):
+    """Descriptive / Subjective question associated with a contest"""
+    contest = models.ForeignKey(Contest, on_delete=models.CASCADE, related_name='descriptive_questions', null=True, blank=True)
+    question_text = models.TextField()
+    max_marks = models.IntegerField(default=10)
+    model_answer = models.TextField(help_text="Suggested points or correct keywords for AI grading reference")
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Descriptive: {self.question_text[:50]}..."

@@ -45,8 +45,20 @@ def test_grader():
         return
 
     print("🔑 GEMINI_API_KEY found. Dispatching real Gemini 1.5 Flash evaluation query...")
+    sample_questions = [
+        {
+            "question_text": "Explain the temporal evidence accumulation framework UC7.",
+            "max_marks": 10,
+            "model_answer": "Accumulates signals UC1 to UC6 using a GRU recurrent sequence to output threat score Rt."
+        },
+        {
+            "question_text": "Detail the head gaze decoupling model UC6.",
+            "max_marks": 15,
+            "model_answer": "Extracts yaw, pitch, roll Euler orientation angles from facial landmarks."
+        }
+    ]
     try:
-        results = evaluate_subjective_essay(pdf_path)
+        results = evaluate_subjective_essay(pdf_path, descriptive_questions=sample_questions)
         print("✅ SUCCESS: Real Gemini grading response received:")
         import json
         print(json.dumps(results, indent=2))

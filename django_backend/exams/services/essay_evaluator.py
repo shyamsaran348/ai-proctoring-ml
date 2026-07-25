@@ -8,7 +8,7 @@ import google.generativeai as genai
 def get_gemini_api_key():
     return os.getenv("GEMINI_API_KEY")
 
-def evaluate_subjective_essay(pdf_url_or_path):
+def evaluate_subjective_essay(pdf_url_or_path, descriptive_questions=None):
     """
     Retrieves the essay document (PDF or image) from url or local file path,
     and runs a structured evaluation prompt using Gemini 1.5.
@@ -74,37 +74,50 @@ def evaluate_subjective_essay(pdf_url_or_path):
     }
 
     # 3. Formulate Prompt
-    prompt = """
+    questions_context = ""
+    if descriptive_questions:
+        questions_context = "\nThe student answered the following specific descriptive questions for this exam:\n"
+        for idx, dq in enumerate(descriptive_questions, start=1):
+            q_text = dq.get('question_text', '')
+            m_marks = dq.get('max_marks', 10)
+            model_ans = dq.get('model_answer', '')
+            questions_context += f"Question {idx}: {q_text} (Max Marks: {m_marks})\n"
+            if model_ans:
+                questions_context += f"Suggested Answer / Reference Rubric: {model_ans}\n"
+            questions_context += "---\n"
+        questions_context += "\nYou MUST evaluate the student's answer sheet against these specific questions. Provide a detailed rubric evaluation, listing feedback and scoring out of the combined maximum marks of the questions. Scale the final 'llm_score' back to out of 100.\n"
+
+    prompt = f"""
 You are an expert academic evaluator. Analyze the attached student exam paper (PDF or image).
-First, identify the main subject/question topic of the exam submission from the content of the pages.
+{questions_context}
 Evaluate the submission and output a JSON object matching this schema:
-{
+{{
   "llm_score": <an integer between 0 and 100 representing the overall grade>,
-  "rubrics_eval": {
-    "relevance": {
+  "rubrics_eval": {{
+    "relevance": {{
       "score": <integer score out of 10>,
       "out_of": 10,
       "feedback": "<detailed feedback string>"
-    },
-    "technical_depth": {
+    }},
+    "technical_depth": {{
       "score": <integer score out of 10>,
       "out_of": 10,
       "feedback": "<detailed feedback string>"
-    },
-    "clarity_structure": {
+    }},
+    "clarity_structure": {{
       "score": <integer score out of 10>,
       "out_of": 10,
       "feedback": "<detailed feedback string>"
-    }
-  },
-  "grammar_check": {
+    }}
+  }},
+  "grammar_check": {{
     "error_count": <integer count of grammatical/spelling errors found>,
     "corrections": [
-       {"original": "<text>", "correction": "<suggested correction>", "reason": "<explanation>"}
+       {{"original": "<text>", "correction": "<suggested correction>", "reason": "<explanation>"}}
     ]
-  },
+  }},
   "detailed_justification": "<a detailed multi-paragraph review explaining the evaluation, strengths, weaknesses, and rationale for the final score>"
-}
+}}
 
 Do not return any markdown formatting outside of the JSON object. Output raw JSON only.
 """

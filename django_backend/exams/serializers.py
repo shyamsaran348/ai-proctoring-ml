@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
 from .models import (
     Problem, TestCase, ExamSession, Submission, TestResult, Language, ProblemLanguage, UserProfile,
-    MCQQuestion, MCQSubmission, Contest, EssaySubmission
+    MCQQuestion, MCQSubmission, Contest, EssaySubmission, DescriptiveQuestion
 )
 
 from django.conf import settings
@@ -192,12 +192,13 @@ class ExamSessionSerializer(serializers.ModelSerializer):
     problems = serializers.SerializerMethodField(read_only=True)
     contest_type = serializers.CharField(source='contest.contest_type', read_only=True, default='coding')
     mcqs = serializers.SerializerMethodField(read_only=True)
+    descriptive_questions = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = ExamSession
         fields = [
             'id', 'session_id', 'problem', 'problem_id', 'contest_id', 'problems', 'start_time', 'end_time',
-            'time_remaining', 'status', 'is_submitted', 'contest_type', 'mcqs'
+            'time_remaining', 'status', 'is_submitted', 'contest_type', 'mcqs', 'descriptive_questions'
         ]
         read_only_fields = ['id', 'session_id', 'start_time', 'end_time', 'status', 'is_submitted']
 
@@ -209,6 +210,11 @@ class ExamSessionSerializer(serializers.ModelSerializer):
     def get_mcqs(self, obj):
         if obj.contest and obj.contest.contest_type in ['mcq', 'hybrid']:
             return MCQQuestionClientSerializer(obj.contest.mcqs.all().order_by('order'), many=True).data
+        return []
+
+    def get_descriptive_questions(self, obj):
+        if obj.contest and obj.contest.contest_type in ['descriptive', 'hybrid']:
+            return DescriptiveQuestionClientSerializer(obj.contest.descriptive_questions.all().order_by('order'), many=True).data
         return []
 
 
@@ -277,3 +283,16 @@ class EssaySubmissionSerializer(serializers.ModelSerializer):
         model = EssaySubmission
         fields = ['id', 'exam_session', 'student_name', 'pdf_file_url', 'llm_score', 'evaluation_rubric', 'submitted_at']
         read_only_fields = ['id', 'student_name', 'submitted_at']
+
+
+class DescriptiveQuestionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DescriptiveQuestion
+        fields = ['id', 'contest', 'question_text', 'max_marks', 'model_answer', 'order', 'created_at']
+        read_only_fields = ['created_at']
+
+
+class DescriptiveQuestionClientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DescriptiveQuestion
+        fields = ['id', 'question_text', 'max_marks', 'order']

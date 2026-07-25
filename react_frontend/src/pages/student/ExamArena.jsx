@@ -120,6 +120,8 @@ export default function ExamArena() {
         
         if (res.data.contest_type === 'mcq') {
           setActiveWorkspaceTab('quiz');
+        } else if (res.data.contest_type === 'descriptive') {
+          setActiveWorkspaceTab('essay');
         }
         
         // Load the problems list
@@ -488,15 +490,15 @@ export default function ExamArena() {
 
           {/* Right Panel: The Code Arena / Subjective Grader Workspace / MCQ Quiz Workspace */}
           <div className="flex-1 p-6 flex flex-col min-h-0">
-             {/* Workspace tab selector (only visible for non-MCQ only contests) */}
-             {sessionData?.contest_type !== 'mcq' && (
-                <div className="flex bg-slate-200/60 p-1 rounded-2xl self-start mb-4 border border-slate-300/30 gap-1 shrink-0">
+             {/* Workspace tab selector (only visible for multi-tab contests) */}
+             {sessionData?.contest_type !== 'mcq' && sessionData?.contest_type !== 'descriptive' && (
+                <div className="flex bg-slate-900/40 p-1 rounded-xl self-start mb-4 border border-slate-800/80 gap-1 shrink-0">
                    <button 
                       onClick={() => setActiveWorkspaceTab('code')}
-                      className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                      className={`px-5 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
                          activeWorkspaceTab === 'code' 
-                         ? 'bg-slate-900 text-white shadow-md' 
-                         : 'text-slate-600 hover:text-slate-900'
+                         ? 'bg-indigo-600 text-white shadow' 
+                         : 'text-slate-400 hover:text-slate-200'
                       }`}
                    >
                       Coding Workspace
@@ -504,10 +506,10 @@ export default function ExamArena() {
                    {sessionData?.contest_type === 'hybrid' && (
                       <button 
                          onClick={() => setActiveWorkspaceTab('quiz')}
-                         className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                         className={`px-5 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
                             activeWorkspaceTab === 'quiz' 
-                            ? 'bg-slate-900 text-white shadow-md' 
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-indigo-600 text-white shadow' 
+                            : 'text-slate-400 hover:text-slate-200'
                          }`}
                       >
                          Multiple Choice Quiz
@@ -515,10 +517,10 @@ export default function ExamArena() {
                    )}
                    <button 
                       onClick={() => setActiveWorkspaceTab('essay')}
-                      className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                      className={`px-5 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
                          activeWorkspaceTab === 'essay' 
-                         ? 'bg-slate-900 text-white shadow-md' 
-                         : 'text-slate-600 hover:text-slate-900'
+                         ? 'bg-indigo-600 text-white shadow' 
+                         : 'text-slate-400 hover:text-slate-200'
                       }`}
                    >
                       Subjective Upload & AI Rubric
@@ -531,7 +533,11 @@ export default function ExamArena() {
                    <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
                 )}
                 {activeWorkspaceTab === 'essay' && (
-                   <EssayWorkspace sessionId={sessionId} problemId={activeProblemId} />
+                   <EssayWorkspace 
+                      sessionId={sessionId} 
+                      problemId={activeProblemId} 
+                      descriptiveQuestions={sessionData?.descriptive_questions || []} 
+                   />
                 )}
                 {activeWorkspaceTab === 'quiz' && (
                    <QuizWorkspace sessionId={sessionId} mcqs={sessionData?.mcqs || []} />
