@@ -104,180 +104,180 @@ export default function EssayWorkspace({ sessionId, problemId }) {
       <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 z-10">
         {uploading ? (
           /* SCANNING/OCR PROGRESSHUD */
-          <div className="h-full min-h-[350px] flex flex-col items-center justify-center text-center p-8 bg-slate-900/40 rounded-3xl border border-slate-700/50 backdrop-blur-sm animate-in fade-in duration-300">
-            <div className="relative mb-8">
+          <div className="h-full min-h-[350px] flex flex-col items-center justify-center text-center p-6 bg-slate-900/30 rounded-xl border border-slate-800/80 backdrop-blur-sm animate-in fade-in duration-300">
+            <div className="relative mb-6">
               {/* Outer spinning ring */}
-              <div className="w-24 h-24 rounded-full border-4 border-slate-700 border-t-indigo-500 animate-spin"></div>
-              {/* Inner glowing core */}
-              <div className="absolute inset-2 bg-indigo-600/20 rounded-full flex items-center justify-center text-indigo-400 animate-pulse border border-indigo-500/30 shadow-lg shadow-indigo-500/10">
-                <Cpu size={32} className="animate-spin duration-1000" />
+              <div className="w-16 h-16 rounded-full border-2 border-slate-800 border-t-indigo-500 animate-spin"></div>
+              {/* Inner core */}
+              <div className="absolute inset-1.5 bg-indigo-600/10 rounded-full flex items-center justify-center text-indigo-400">
+                <Cpu size={20} className="animate-pulse" />
               </div>
             </div>
-            <h4 className="text-md font-black uppercase tracking-widest text-indigo-400 mb-2">Analyzing Script</h4>
-            <p className="text-xs font-mono font-bold text-slate-400 max-w-sm leading-relaxed animate-pulse">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1">Analyzing Answer Script</h4>
+            <p className="text-[11px] font-mono text-slate-400 max-w-xs leading-relaxed animate-pulse">
               {scanStepsText[scanStep]}
             </p>
             {/* Visual Progress Bar */}
-            <div className="w-64 h-1.5 bg-slate-800 rounded-full mt-6 overflow-hidden">
+            <div className="w-48 h-1 bg-slate-800 rounded-full mt-4 overflow-hidden">
               <div 
-                className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-500" 
+                className="h-full bg-indigo-500 transition-all duration-500" 
                 style={{ width: `${(scanStep / 3) * 100}%` }}
               ></div>
             </div>
           </div>
         ) : error ? (
-          /* ERROR MODAL/CARD */
-          <div className="p-6 bg-rose-950/40 rounded-3xl border border-rose-900/50 text-center mb-6">
-            <AlertCircle size={40} className="text-rose-500 mx-auto mb-4" />
-            <h4 className="font-black text-rose-400 uppercase tracking-widest text-sm mb-2">Pipeline Disruption</h4>
-            <p className="text-xs text-rose-300/80 leading-relaxed mb-4">{error}</p>
+          /* ERROR CARD */
+          <div className="p-5 bg-rose-950/20 rounded-xl border border-rose-500/20 text-center mb-6">
+            <AlertCircle size={28} className="text-rose-400 mx-auto mb-3" />
+            <h4 className="font-semibold text-rose-400 uppercase tracking-wide text-xs mb-1">Evaluation Failed</h4>
+            <p className="text-[11px] text-slate-400 leading-relaxed mb-3">{error}</p>
             <button 
               onClick={() => setError(null)} 
-              className="px-5 py-2 bg-rose-800 hover:bg-rose-700 rounded-xl text-xs font-black uppercase tracking-wider transition-colors active:scale-95"
+              className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all"
             >
-              Reset Terminal
+              Reset Interface
             </button>
           </div>
         ) : !essayData ? (
           /* UPLOAD DROP ZONE */
-          <div className="h-full min-h-[350px] flex flex-col items-center justify-center p-8 bg-slate-900/20 hover:bg-slate-900/30 border-2 border-dashed border-slate-700/80 hover:border-indigo-500/50 rounded-3xl transition-all duration-300 group text-center cursor-pointer relative overflow-hidden">
+          <div className="h-full min-h-[350px] flex flex-col items-center justify-center p-6 bg-slate-900/10 hover:bg-slate-900/20 border border-dashed border-slate-800 hover:border-indigo-500/40 rounded-xl transition-all duration-300 group text-center cursor-pointer relative overflow-hidden">
             <input 
               type="file" 
               accept=".pdf,image/*" 
               onChange={handleFileChange}
               className="absolute inset-0 opacity-0 cursor-pointer"
             />
-            <div className="w-16 h-16 bg-slate-800/80 group-hover:bg-indigo-600/10 text-slate-400 group-hover:text-indigo-400 rounded-2xl flex items-center justify-center mb-6 transition-all duration-300 border border-slate-700 shadow-inner group-hover:border-indigo-500/20 group-hover:scale-110">
-              <Upload size={28} className="group-hover:translate-y-[-2px] transition-transform" />
+            <div className="w-12 h-12 bg-slate-900/40 text-slate-400 group-hover:text-indigo-400 rounded-xl flex items-center justify-center mb-5 transition-all border border-slate-800 group-hover:border-indigo-500/20 group-hover:scale-105">
+              <Upload size={20} />
             </div>
-
+ 
             {file ? (
-              <div className="space-y-4 max-w-sm">
-                <p className="text-xs font-black uppercase tracking-widest text-indigo-400">Selected Answer Script</p>
-                <div className="bg-slate-800/60 px-4 py-3 rounded-2xl border border-slate-700/50 flex items-center gap-3">
-                  <FileText className="text-indigo-400 shrink-0" size={20} />
+              <div className="space-y-3 max-w-xs">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-indigo-400">Selected File</p>
+                <div className="bg-slate-900/30 px-3 py-2 rounded-lg border border-slate-800/80 flex items-center gap-2">
+                  <FileText className="text-indigo-400 shrink-0" size={16} />
                   <div className="text-left truncate">
-                    <p className="text-xs font-bold text-slate-200 truncate">{file.name}</p>
-                    <p className="text-[9px] font-mono text-slate-500">{(file.size / 1024).toFixed(1)} KB</p>
+                    <p className="text-xs font-semibold text-slate-300 truncate">{file.name}</p>
+                    <p className="text-[9px] font-mono text-slate-500">{(file.size / 1024).toFixed(0)} KB</p>
                   </div>
                 </div>
                 <button
                   onClick={(e) => { e.stopPropagation(); simulateUploading(); }}
-                  className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 rounded-2xl text-xs font-black uppercase tracking-[0.15em] transition-all active:scale-95 shadow-lg shadow-indigo-900/40"
+                  className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all shadow"
                 >
-                  Submit & Trigger AI Evaluation
+                  Submit for Grading
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); setFile(null); }}
-                  className="text-[10px] font-black text-slate-400 hover:text-slate-200 uppercase tracking-widest block mx-auto"
+                  className="text-[9px] font-semibold text-slate-500 hover:text-slate-300 uppercase tracking-wider block mx-auto mt-1"
                 >
-                  Cancel Selection
+                  Cancel
                 </button>
               </div>
             ) : (
-              <div className="max-w-sm">
-                <h4 className="text-sm font-black uppercase tracking-widest text-slate-200 mb-2">Upload Answer Sheet</h4>
-                <p className="text-xs text-slate-400 leading-relaxed mb-6 font-medium">
-                  Drop your scanned exam script PDF, JPEG or PNG here. Our integrated AI core will execute instant handwriting parsing and multi-rubric evaluation.
+              <div className="max-w-xs">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-200 mb-1.5">Upload Answer Sheet</h4>
+                <p className="text-[11px] text-slate-400 leading-relaxed mb-5 font-normal">
+                  Select or drop your scanned subjective answer sheet PDF, PNG, or JPEG. Handwriting parsing and automated rubrics will be generated instantly.
                 </p>
-                <span className="inline-block text-[9px] font-black uppercase tracking-widest text-indigo-400 bg-indigo-500/10 px-3 py-1.5 rounded-xl border border-indigo-500/20">
-                  Accepts PDF / Image up to 10MB
+                <span className="inline-block text-[9px] font-mono uppercase tracking-wide text-indigo-400 bg-indigo-500/5 px-2.5 py-1 rounded border border-indigo-500/10">
+                  PDF or Images up to 10MB
                 </span>
               </div>
             )}
           </div>
         ) : (
           /* DETAILED AI RUBRIC VISUALIZER */
-          <div className="space-y-6 animate-in fade-in duration-500">
+          <div className="space-y-5 animate-in fade-in duration-500">
             {/* Score Ring Banner */}
-            <div className="bg-slate-900/40 rounded-3xl p-6 border border-slate-700/60 backdrop-blur-sm flex justify-between items-center relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/5 rounded-full blur-2xl -mr-16 -mt-16"></div>
+            <div className="bg-slate-900/20 rounded-xl p-5 border border-slate-800/80 backdrop-blur-sm flex justify-between items-center relative overflow-hidden">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl"></div>
               
               <div className="space-y-1">
-                <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                  Grader Core Verified
+                <span className="text-[9px] font-mono text-emerald-400 uppercase tracking-wider bg-emerald-500/5 px-2 py-0.5 rounded border border-emerald-500/10">
+                  Evaluation Verified
                 </span>
-                <h4 className="text-lg font-black uppercase tracking-tight text-white mt-2">Subjective Grade Verdict</h4>
-                <p className="text-xs font-mono text-slate-400 mt-1 truncate max-w-[280px]">File: {essayData.pdf_file_url.split('/').pop()}</p>
+                <h4 className="text-sm font-semibold uppercase tracking-wider text-slate-100 mt-1.5">Subjective Grade Verdict</h4>
+                <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate max-w-[240px]">File: {essayData.pdf_file_url.split('/').pop()}</p>
               </div>
-
+ 
               <div className="text-center shrink-0">
-                <div className="w-20 h-20 rounded-full border-4 border-slate-800 border-t-emerald-500 flex flex-col items-center justify-center bg-slate-950/80 shadow-xl relative">
-                  <p className="text-2xl font-black text-emerald-400 leading-none">{essayData.llm_score}</p>
-                  <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mt-1">/ 100</p>
+                <div className="w-16 h-16 rounded-full border-2 border-slate-800 border-t-emerald-500 flex flex-col items-center justify-center bg-slate-950/80 shadow relative">
+                  <p className="text-xl font-bold text-emerald-400 leading-none">{essayData.llm_score}</p>
+                  <p className="text-[8px] font-mono text-slate-500 uppercase tracking-wider mt-0.5">/ 100</p>
                 </div>
               </div>
             </div>
-
+ 
             {/* Rubrics breakdown */}
-            <div className="bg-slate-900/20 rounded-3xl p-6 border border-slate-700/40 space-y-5">
-              <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-                <Award size={14} /> AI Evaluator Rubrics Matrix
+            <div className="bg-slate-900/10 rounded-xl p-5 border border-slate-800/80 space-y-4">
+              <h4 className="text-[9px] font-semibold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Award size={13} /> Evaluated Rubrics Breakdown
               </h4>
-
+ 
               {essayData.evaluation_rubric?.rubrics_eval && Object.entries(essayData.evaluation_rubric.rubrics_eval).map(([rubricKey, val]) => (
-                <div key={rubricKey} className="space-y-2 bg-slate-900/40 p-4 rounded-2xl border border-slate-800/80">
+                <div key={rubricKey} className="space-y-1.5 bg-slate-900/30 p-3.5 rounded-lg border border-slate-800/60">
                   <div className="flex justify-between items-end">
-                    <span className="text-xs font-black uppercase text-slate-200 capitalize">{rubricKey.replace('_', ' ')}</span>
-                    <span className="text-xs font-black text-emerald-400">{val.score} / {val.out_of} pts</span>
+                    <span className="text-[11px] font-semibold uppercase text-slate-200 capitalize">{rubricKey.replace('_', ' ')}</span>
+                    <span className="text-[10px] font-mono text-emerald-400">{val.score} / {val.out_of} pts</span>
                   </div>
                   
                   {/* Progress bar */}
-                  <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
                     <div 
-                      className="h-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" 
+                      className="h-full bg-emerald-500" 
                       style={{ width: `${(val.score / val.out_of) * 100}%` }}
                     ></div>
                   </div>
                   
-                  <p className="text-[11px] font-medium text-slate-400 leading-relaxed mt-1">
+                  <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
                     {val.feedback}
                   </p>
                 </div>
               ))}
             </div>
-
+ 
             {/* Grammar / Corrections block */}
             {essayData.evaluation_rubric?.grammar_check && (
-              <div className="bg-slate-900/20 rounded-3xl p-6 border border-slate-700/40 space-y-4">
+              <div className="bg-slate-900/10 rounded-xl p-5 border border-slate-800/80 space-y-3">
                 <div className="flex justify-between items-center">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                    <BookOpen size={14} className="text-slate-400" /> Syntactic & Grammar Inspector
+                  <h4 className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <BookOpen size={13} /> Syntactical & Grammar Inspector
                   </h4>
-                  <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                    essayData.evaluation_rubric.grammar_check.error_count === 0 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                  <span className={`text-[8px] font-mono uppercase px-2 py-0.5 rounded ${
+                    essayData.evaluation_rubric.grammar_check.error_count === 0 ? 'bg-emerald-500/5 text-emerald-400 border border-emerald-500/10' : 'bg-amber-500/5 text-amber-400 border border-amber-500/10'
                   }`}>
                     {essayData.evaluation_rubric.grammar_check.error_count} Issues Detected
                   </span>
                 </div>
-
+ 
                 {essayData.evaluation_rubric.grammar_check.error_count === 0 ? (
-                  <p className="text-xs text-slate-400 italic">No syntactical grammatical errors detected in OCR text stream.</p>
+                  <p className="text-[11px] text-slate-500 italic">No syntactic corrections required in parsed script.</p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {essayData.evaluation_rubric.grammar_check.corrections?.map((corr, idx) => (
-                      <div key={idx} className="p-3 bg-slate-900/40 rounded-xl text-xs border border-slate-800/80 leading-relaxed">
-                        <p className="text-rose-400 font-bold line-through">{corr.original}</p>
-                        <p className="text-emerald-400 font-bold mt-1">→ {corr.correction}</p>
+                      <div key={idx} className="p-2.5 bg-slate-900/30 rounded border border-slate-800/60 text-[11px] leading-relaxed">
+                        <p className="text-rose-400 font-medium line-through">{corr.original}</p>
+                        <p className="text-emerald-400 font-medium mt-0.5">→ {corr.correction}</p>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
             )}
-
+ 
             {/* Justification Box */}
-            <div className="bg-slate-900/30 rounded-3xl p-6 border border-slate-700/40">
-              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">
-                Grader Synthesized Justification
+            <div className="bg-slate-900/10 rounded-xl p-5 border border-slate-800/80">
+              <h4 className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                Grader Justification
               </h4>
-              <p className="text-xs text-slate-300 font-medium leading-relaxed bg-slate-950/40 p-4 rounded-2xl border border-slate-900/80 whitespace-pre-wrap">
+              <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-950/20 p-3 rounded-lg border border-slate-800/60 whitespace-pre-wrap">
                 {essayData.evaluation_rubric?.detailed_justification}
               </p>
             </div>
-
+ 
             {/* Resubmit button */}
-            <div className="pt-2">
+            <div className="pt-1">
               <button
                 onClick={() => {
                   if (window.confirm("Resubmitting will overwrite your current subjective AI-awarded score. Are you sure you want to proceed?")) {
@@ -285,9 +285,9 @@ export default function EssayWorkspace({ sessionId, problemId }) {
                     setFile(null);
                   }
                 }}
-                className="w-full py-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-2xl text-xs font-black uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-slate-900/40 hover:bg-slate-900/60 border border-slate-850 text-slate-400 hover:text-slate-200 rounded-lg text-[9px] font-semibold uppercase tracking-wider transition-all active:scale-95 flex items-center justify-center gap-1.5"
               >
-                <RefreshCw size={14} /> Override Uploaded Answer Script
+                <RefreshCw size={12} /> Override Answer Script File
               </button>
             </div>
           </div>
