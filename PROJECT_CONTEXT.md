@@ -1,6 +1,6 @@
 # Project Sentinel: AI-Proctoring Platform Context & Core Objectives
 
-This document outlines the detailed system objectives, core architecture, multi-modal machine learning signals, complete system feature set, IFFP-2024 proposal mappings, and future roadmap. It is maintained in the root directory to provide team members or AI systems with complete context.
+This document outlines the detailed system objectives, core architecture, multi-modal machine learning signals, complete system feature set, IFFP/IFSP proposal mappings, and future roadmap. It is maintained in the root directory to provide team members or AI systems with complete context.
 
 ---
 
@@ -108,20 +108,29 @@ Sentinel processes frames through seven distinct signal pathways:
 
 ---
 
-## 5. Internally Funded Faculty Project Mappings (IFFP-2024)
+## 5. Internally Funded Project Mappings (IFFP & IFSP 2024)
 
-This software represents the complete working prototype of the IFFP-2024 proposal sponsored by the **SSN College of Engineering**.
+This software represents the complete working prototype of the examination portal sponsored by the **SSN College of Engineering**.
 
-### A. Administrative Metadata
-*   **Project Title:** Artificial Intelligence based complete Examination Portal for Education System
-*   **Principal Investigator (PI):** Dr. M. Mohamed Iqbal, Assistant Professor (Grade 1), Information Technology, SSN College of Engineering
-*   **Co-Investigator (Co-PI):** Dr. N. Kalaichelvi, Assistant Professor (Grade 1), Information Technology, SSN College of Engineering
-*   **Approved Budget:** 2 Lakhs (covering GPU resource allocation, camera modules, headsets, and SCIE journal publication APCs)
-*   **Duration:** 24 Months
+### A. Internally Funded Faculty Project (IFFP-2024)
+*   **Approved Budget:** 2 Lakhs (covering GPU resources and SCIE journal publication APCs)
+*   **Timeline:** 24 Months
+*   **Guides / PIs:**
+    *   **Dr. M. Mohamed Iqbal**, Assistant Professor (Grade 1), Information Technology
+    *   **Dr. N. Kalaichelvi**, Assistant Professor (Grade 1), Information Technology
 
-### B. Core Novelty & Target Milestones
+### B. Internally Funded Student Project (IFSP-2024)
+*   **Approved Budget:** 30,000 INR (split: Google Colab Pro License for model training = 26,000; Camera Module = 2,000; Headset with Mic = 2,000)
+*   **Student Team (II Year IT):**
+    *   **Santhosh L** (Team Head) - Roll No: 3122 23 5002 111
+    *   **Shyam Saran P** - Roll No: 3122 23 5002 123
+    *   **Thaheera N** - Roll No: 3122 23 5002 145
+    *   **Shyaam Sundar M** - Roll No: 3122 23 5002 122
+
+### C. Core Novelty & Target Milestones
 1.  **AI Invigilation Platform:** The completed webcam face scan (UC1), Euler head orientation angles tracker (UC6), and pupil gaze vector tracker (UC5) satisfy the proposal's multi-modal motion tracking objective.
-2.  **Automatic Evaluation of Theory-Based Answer Scripts:**
+2.  **UI Tech Stack Transition:** The initial project design proposed Django Template rendering for user interfaces, which was successfully upgraded in the student proposal (IFSP) to utilize **JavaScript and ReactJS** for a highly responsive, modern frontend experience.
+3.  **Automatic Evaluation of Theory-Based Answer Scripts:**
     *   *Vision:* Conduct and auto-grade written subjective exam sheets using OCR engines and Large Language Models.
     *   *Implementation:* The codebase features the backend model `EssaySubmission` and view endpoint `/upload_essay/` configured to parse uploaded candidate PDFs.
     *   *Current State:* Grading and criteria scoring are currently mock-evaluated on upload. The next developmental cycle will bind a real Python OCR engine (e.g. `pytesseract` or Python PDF text parser) to extract raw handwritten text, and feed it into Google's Gemini LLM API using a structured rubrics instruction prompt to generate live evaluations.
