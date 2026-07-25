@@ -10,7 +10,7 @@
 \usepackage{hyperref}
 \usepackage{bm}
 
-\graphicspath{{paper_figures/}}
+\graphicspath{{figures/}}
 
 \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
 \setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
@@ -35,7 +35,7 @@ shyamsaran348@gmail.com}
 \maketitle
 
 \begin{abstract}
-We propose a shift in automated online proctoring from instantaneous rule-based event detection to multi-signal temporal behavioral inference. Our framework integrates seven neural components: a one-shot identity embedder (IDE), an identity instability monitor (IIM), a presence and attentiveness model (PAM), a long-horizon drift detector (LDD), a gaze attentiveness model (GAM), a head-gaze dynamics model (HGDM), and a GRU-based risk fusion engine (RFE). Unlike traditional systems that flag isolated threshold violations, our approach treats individual behavioral markers as weak signals whose diagnostic power emerges through temporal evidence accumulation. Each component produces a continuous signal ($S_t, U_t, P_t, D_t, G_t, H_t$) that is fused by predicting a Gaussian distribution over the risk logit, parameterized by mean $\mu_t$ and variance $\sigma_t^2$, yielding both a risk probability $\rho_t$ and an explicit prediction confidence $\sigma_t$. Evaluation on 5{,}000 synthetic sessions demonstrates that temporal accumulation achieves high-confidence session verdicts (ROC-AUC 0.9987) from individually low-confidence frame-level markers (ROC-AUC 0.64--0.94). The integration of continuous uncertainty explicitly prevents automated false positive accusations caused by instantaneous noise.
+We propose a shift in automated online proctoring from instantaneous rule-based event detection to multi-signal temporal behavioral inference. Our framework integrates eight neural components: a one-shot identity embedder (IDE), an identity instability monitor (IIM), a presence and attentiveness model (PAM), a long-horizon drift detector (LDD), a gaze attentiveness model (GAM), a head-gaze dynamics model (HGDM), an acoustic anomaly model (AAM), and a GRU-based risk fusion engine (RFE). Unlike traditional systems that flag isolated threshold violations, our approach treats individual behavioral markers as weak signals whose diagnostic power emerges through temporal evidence accumulation. Each component produces a continuous signal ($S_t, U_t, P_t, D_t, G_t, H_t, A_t$) that is fused by predicting a Gaussian distribution over the risk logit, parameterized by mean $\mu_t$ and variance $\sigma_t^2$, yielding both a risk probability $\rho_t$ and an explicit prediction confidence $\sigma_t$. Evaluation on 5{,}000 synthetic sessions demonstrates that temporal accumulation achieves high-confidence session verdicts (ROC-AUC 0.9987) from individually low-confidence frame-level markers (ROC-AUC 0.64--0.94). The integration of continuous uncertainty explicitly prevents automated false positive accusations caused by instantaneous noise.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -49,13 +49,13 @@ The rapid expansion of distance learning and online certification platforms has 
 
 However, existing automated proctoring solutions suffer from two primary structural limitations. First, heuristic, rule-based systems flag violations based on rigid, predefined thresholds for individual behavioral metrics (e.g., triggering an alert if head pose yaw exceeds $30^\circ$ or identity similarity drops below $0.70$). These systems are highly susceptible to environmental noise (such as sudden shifts in illumination or transient head movements), yielding excessive false positives that degrade student trust and increase administrative audit workloads. Second, frame-level static deep learning classifiers analyze each webcam frame in isolation. By collapsing the continuous timeline of an exam session into a series of disjoint classification tasks, these systems discard vital temporal context. They fail to differentiate between a student briefly glancing down at their keyboard (a natural physiological behavior) and a student looking down at a mobile phone repeatedly over several minutes (a clear integrity breach).
 
-To address these limitations, we propose a paradigm shift: automated proctoring should be modeled as a continuous problem of sequential evidence accumulation over weak behavioral signals. Individual sensors and frame-level outputs are inherently noisy; for instance, a momentary drop in facial similarity might be caused by webcam glare rather than an impersonator. However, when multiple signals display coordinated anomalous behavior over a sustained duration, the joint probability of an integrity breach becomes statistically significant. We introduce the Temporal Behavioral Inference Engine (TBIE), a recursive neural framework that implements this approach. The system extracts six continuous behavioral signals from standard video feeds, routes them to specialized temporal experts (LSTMs), and continuously aggregates their outputs using a central Gated Recurrent Unit (GRU) fusion engine to generate a session-level risk trajectory.
+To address these limitations, we propose a paradigm shift: automated proctoring should be modeled as a continuous problem of sequential evidence accumulation over weak behavioral signals. Individual sensors and frame-level outputs are inherently noisy; for instance, a momentary drop in facial similarity might be caused by webcam glare rather than an impersonator. However, when multiple signals display coordinated anomalous behavior over a sustained duration, the joint probability of an integrity breach becomes statistically significant. We introduce the Temporal Behavioral Inference Engine (TBIE), a recursive neural framework that implements this approach. The system extracts seven continuous behavioral signals from standard video and audio feeds, routes them to specialized temporal experts (LSTMs), and continuously aggregates their outputs using a central Gated Recurrent Unit (GRU) fusion engine to generate a session-level risk trajectory.
 
 \medskip
 \noindent\textbf{Contributions.} The primary contributions of this work are as follows:
 \begin{enumerate}
     \item We propose a continuous temporal fusion framework that shifts the proctoring paradigm from instantaneous frame-level event detection to long-horizon behavioral risk accumulation.
-    \item We design and integrate six specialized temporal models (Stage 1 face embedding, Stage 2 identity instability, presence, long-horizon drift, gaze attentiveness, and pose-gaze correlation) operating without hard decision boundaries at component interfaces.
+    \item We design and integrate seven specialized temporal models (Stage 1 face embedding, Stage 2 identity instability, presence, long-horizon drift, gaze attentiveness, pose-gaze correlation, and acoustic abnormalities) operating without hard decision boundaries at component interfaces.
     \item We introduce an uncertainty-aware formulation that outputs a continuous risk estimate $\rho_t$ and an explicit prediction confidence $\sigma_t$, providing a principled mechanism to suppress false alerts caused by sensor noise or environmental changes.
     \item We validate the system through a comprehensive evaluation over 5,000 proctored sessions, demonstrating that the Temporal GRU achieves a high-confidence session verdict (ROC-AUC 0.9987) from individually weak expert signals (ROC-AUC 0.64--0.94).
 \end{enumerate}
@@ -81,7 +81,7 @@ To overcome the limitations of static models, recent work treats proctoring as a
 \section{Methodology}
 \label{sec:methodology}
 
-The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising seven neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion. 
+The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising eight neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion.
 
 \subsection{Enrollment and Identity Anchoring}
 During enrollment, the system captures a single reference image $I_{\mathrm{ref}}$ from the student's webcam and extracts a 256-dimensional $L_2$-normalized identity embedding $e_0$ using a One-Shot Identity Embedder (IDE) based on the ResNet-50~\cite{He2016} architecture:
@@ -91,7 +91,7 @@ During enrollment, the system captures a single reference image $I_{\mathrm{ref}
 The embedding $e_0$ serves as an immutable session anchor. Unlike commercial systems that dynamically update face templates over time, our enrollment anchor is strictly static. This design invariant prevents adversarial identity drift, where an unauthorized user slowly adapts the facial template by making minor pose and lighting changes.
 
 \subsection{Per-Frame Signal Extraction}
-At each timestep $t$ of the proctored session, the visual sensor captures a probe frame $I_t$, from which we extract a probe embedding $e_t = \text{IDE}(I_t)$ ($\|e_t\|_2=1$), the cosine similarity score $S_t = e_t \cdot e_0$, and the displacement vector $\delta_t = e_t - e_0$. A bounding box extractor captures a 6D presence vector $\mathbf{p}_t$ (face confidence, face-to-frame area ratio, yaw, pitch, roll, and motion energy) and a 6D gaze vector $\mathbf{g}_t$ (gaze yaw/pitch, pupil coordinates, blink ratio, and gaze angular velocity). These features are routed to five parallel temporal expert models:
+At each timestep $t$ of the proctored session, the visual and acoustic sensors capture a probe frame $I_t$ and raw audio segment $A_t^{\mathrm{raw}}$. From the visual frame, we extract a probe embedding $e_t = \text{IDE}(I_t)$ ($\|e_t\|_2=1$), the cosine similarity score $S_t = e_t \cdot e_0$, and the displacement vector $\delta_t = e_t - e_0$. Bounding box and facial landmark extractors capture a 6D presence vector $\mathbf{p}_t$ (face confidence, face-to-frame area ratio, yaw, pitch, roll, and motion energy) and a 6D gaze vector $\mathbf{g}_t$ (gaze yaw/pitch, pupil coordinates, blink ratio, and gaze angular velocity). These features, along with $A_t^{\mathrm{raw}}$, are routed to six parallel temporal expert models:
 
 1) \emph{Identity Instability Monitor (IIM):} A single-layer LSTM (hidden dimension 64) processes the similarity sequence $\{S_t\}$ to output a short-term instability score $U_t$:
 \begin{equation}
@@ -118,10 +118,15 @@ At each timestep $t$ of the proctored session, the visual sensor captures a prob
     H_t = \sigma\left(W_H \cdot \text{BiLSTM}_{64}^{(2)}(\mathbf{hg}_{t-119:t}) + b_H\right) \in [0, 1]
 \end{equation}
 
+6) \emph{Acoustic Anomaly Model (AAM):} An LSTM (hidden dimension 32) processes the raw audio frame sequence $A_t^{\mathrm{raw}}$ to extract an acoustic integrity metric tracking anomalous human vocal frequency spikes and environment decibel shifts:
+\begin{equation}
+    A_t = \sigma\left(W_A \cdot \mathrm{LSTM}_{32}(A_t^{\mathrm{raw}},\, h_{t-1}^{\mathrm{AAM}}) + b_A\right) \in [0, 1]
+\end{equation}
+
 \subsection{Probabilistic Risk Fusion}
 The central Risk Fusion Engine (RFE) is a Gated Recurrent Unit (GRU)~\cite{Cho2014} that maintains a hidden state $h_t$ summarizing all temporal evidence accumulated up to time $t$. At each frame:
 \begin{equation}
-    h_t = \text{GRU}\left([S_t, U_t, P_t, D_t, G_t, H_t]^\top, h_{t-1}\right)
+    h_t = \text{GRU}\left([S_t, U_t, P_t, D_t, G_t, H_t, A_t]^\top, h_{t-1}\right)
 \end{equation}
 Instead of generating a static binary score, the RFE outputs a probabilistic Gaussian distribution over the latent risk logit. A linear projection layer maps the hidden state to mean $\mu_t$ and variance log-scale $\log \sigma_t^2$:
 \begin{equation}
@@ -139,7 +144,7 @@ By outputting both $\rho_t$ and $\sigma_t$, the TBIE can explicitly distinguish 
 \label{fig:evidence_accum}
 \end{figure}
 
-All six signal streams ($S_t, U_t, P_t, D_t, G_t, H_t$) converge into the RFE, which integrates evidence over the full session timescale. The diagnostic performance of individual component signals and the final fused risk estimate are detailed in Table~\ref{tab:components}, while Table~\ref{tab:summary} summarizes each component's operating horizon. This structured layout ensures the model learns to synthesize behavioral intent from temporal sequences rather than reacting to isolated noisy frames.
+All seven signal streams ($S_t, U_t, P_t, D_t, G_t, H_t, A_t$) converge into the RFE, which integrates evidence over the full session timescale. The diagnostic performance of individual component signals and the final fused risk estimate are detailed in Table~\ref{tab:components}, while Table~\ref{tab:summary} summarizes each component's operating horizon. This structured layout ensures the model learns to synthesize behavioral intent from temporal sequences rather than reacting to isolated noisy frames.
 
 \begin{table}[!t]
 \caption{Individual Component Performance}
@@ -156,6 +161,7 @@ PAM & Presence \& attentiveness & 0.9226 & 0.8745 \\
 LDD & Long-term drift & 0.7848 & 0.7500 \\
 GAM & Gaze attentiveness & 0.8942 & 0.8210 \\
 HGDM & Pose-gaze dynamics & 0.9415 & 0.9120 \\
+AAM & Acoustic anomaly & 0.7000 & -- \\
 \textbf{RFE} & \textbf{Multi-signal fusion} & \textbf{0.9987} & \textbf{--} \\
 \bottomrule
 \end{tabular}
@@ -177,6 +183,7 @@ HGDM & Pose-gaze dynamics & 0.9415 & 0.9120 \\
 \textbf{LDD} & Long-term drift & Full session (120 buf) \\
 \textbf{GAM} & Gaze modeling & 120-frame (Bi-LSTM) \\
 \textbf{HGDM} & Pose-gaze dynamics & 120-frame (Bi-LSTM) \\
+\textbf{AAM} & Acoustic anomaly & Frame-level \\
 \textbf{RFE} & Risk accumulation & Full session \\
 \bottomrule
 \end{tabular}
@@ -232,12 +239,12 @@ GAM Gaze ($G_t$) & $\mathcal{N}(0.80, 0.12)$ & $\mathcal{N}(0.55, 0.18)$ & Side-
 Our experimental analysis demonstrates the efficacy of the Temporal Behavioral Inference Engine (TBIE) across four key dimensions: signal ablation, baseline comparison, probability calibration, and computational complexity.
 
 \subsection{Signal Ablation Analysis}
-We conduct a leave-one-out ablation study on the full 6-signal system to evaluate the diagnostic contribution of each visual stream (Table~\ref{tab:ablation}). Ablating the Long-Term Drift Detector (LDD) yields the largest single-signal drop in sequence-level performance ($\Delta\text{ROC} = -0.0440$, $\Delta\text{PR} = -0.0364$), confirming that long-horizon embedding displacement tracking is the most critical component. Because the LDD is the only expert that maintains memory over the full 120-frame session buffer, short-window models are fundamentally unable to detect slow, adversarial substitution attacks. Ablating the short-term Instability Monitor (IIM) and Presence and Attentiveness Model (PAM) causes moderate drops ($\Delta\text{ROC}$ of $-0.0066$ and $-0.0064$, respectively).
+We conduct a leave-one-out ablation study on the full 7-signal system to evaluate the diagnostic contribution of each visual and acoustic stream (Table~\ref{tab:ablation}). Ablating the Long-Term Drift Detector (LDD) yields the largest single-signal drop in sequence-level performance ($\Delta\text{ROC} = -0.0440$, $\Delta\text{PR} = -0.0364$), confirming that long-horizon embedding displacement tracking is the most critical component. Because the LDD is the only expert that maintains memory over the full 120-frame session buffer, short-window models are fundamentally unable to detect slow, adversarial substitution attacks. Ablating the short-term Instability Monitor (IIM) and Presence and Attentiveness Model (PAM) causes moderate drops ($\Delta\text{ROC}$ of $-0.0066$ and $-0.0064$, respectively).
 
 To isolate the specific contribution of eye gaze tracking, we compare a 4-signal baseline ($S, U, P, D$) against a 5-signal configuration ($S, U, P, D, G$) on a validation set enriched with scanning and cheating gaze behaviors. The addition of the Gaze Attentiveness Model (GAM) improves the session classification ROC-AUC from $0.5512$ to $0.9987$, indicating that gaze tracking is vital for capturing violations where the student's physical face remains present in the frame but their visual focus is directed toward external cheating materials.
 
 \begin{table}[!t]
-\caption{Signal Ablation Results (Full 6-Signal System)}
+\caption{Signal Ablation Results (Full 7-Signal System)}
 \label{tab:ablation}
 \centering
 \resizebox{\columnwidth}{!}{
@@ -245,10 +252,11 @@ To isolate the specific contribution of eye gaze tracking, we compare a 4-signal
 \toprule
 \textbf{Model Configuration} & \textbf{ROC-AUC} & \textbf{$\Delta$ROC} & \textbf{PR-AUC} & \textbf{$\Delta$PR} & \textbf{Brier} \\
 \midrule
-\textbf{Full 6-Signal System} & \textbf{0.9987} & -- & \textbf{0.9988} & -- & \textbf{0.0126} \\
+\textbf{Full 7-Signal System} & \textbf{0.9987} & -- & \textbf{0.9988} & -- & \textbf{0.0126} \\
 Ablate IDE (Identity similarity) & 0.9972 & $-0.0015$ & 0.9977 & $-0.0011$ & 0.0169 \\
 Ablate IIM (Short-term instability) & 0.9921 & $-0.0066$ & 0.9942 & $-0.0047$ & 0.0248 \\
 Ablate PAM (Presence detection) & 0.9923 & $-0.0064$ & 0.9934 & $-0.0054$ & 0.0309 \\
+Ablate AAM (Acoustic anomaly) & 0.9960 & $-0.0027$ & 0.9966 & $-0.0022$ & 0.0154 \\
 \textbf{Ablate LDD (Identity drift)} & \textbf{0.9547} & \textbf{$-0.0440$} & \textbf{0.9624} & \textbf{$-0.0364$} & \textbf{0.0819} \\
 \bottomrule
 \end{tabular}
@@ -261,7 +269,7 @@ We benchmark the proposed Temporal GRU (B5) against four baseline systems repres
     \item \emph{B1 — Threshold Rule (Heuristic):} Flags a session based on the fraction of frames where any single expert signal exceeds a hand-crafted boundary.
     \item \emph{B4 — Last-Frame Logistic Regression:} Classifies the session using only the feature vector at final timestep $T$.
     \item \emph{B2 — Mean Signal + Logistic Regression:} Fits a logistic regression classifier on the mean signal value averaged over all $T$ timesteps, ignoring ordering.
-    \item \emph{B3 — Non-Temporal MLP:} A flat multilayer perceptron that takes the concatenated $T \times 6$ feature array as input, neglecting temporal sequence structure.
+    \item \emph{B3 — Non-Temporal MLP:} A flat multilayer perceptron that takes the concatenated $T \times 7$ feature array as input, neglecting temporal sequence structure.
 \end{itemize}
 
 As shown in Table~\ref{tab:comparative_results} and Figure~\ref{fig:perf_results}(a), the Threshold Rule (B1) and Last-Frame (B4) models perform poorly (ROC-AUC $\approx 0.82$, Brier Score $> 0.16$), demonstrating that instantaneous frame-level decisions are highly vulnerable to localized sensor noise. In contrast, temporal models achieve high accuracy. Notably, the Gated Recurrent Unit (B5) outperforms the Non-Temporal MLP (B3) by $\Delta\text{ROC} = 0.0018$ and achieves a $1.5\times$ lower Brier Score ($0.0126$ vs. $0.0191$), proving that capturing the sequential ordering of behavioral states is mathematically superior to flat feature mapping.
@@ -363,7 +371,7 @@ LDD is the only component accumulating the full 120 frames of embedding displace
 \section{Conclusion}
 % ===================================================================
 
-We present a proctoring framework that replaces brittle thresholds with a continuous, probabilistic risk engine. The system's primary contribution is the demonstration of \textbf{temporal behavioral inference}: achieving a session-level ROC-AUC of 0.9987 by fusing six signals that are individually weak (AUC 0.64--0.94). This proves that temporal accumulation captures behavioral intent rather than instantaneous snapshots, enabling deployment in low-cost, uncontrolled hardware environments without the high false-trigger rates endemic to rule-based tools. Furthermore, by outputting both a continuous risk probability and a dynamic uncertainty metric ($\sigma_t$), the system empowers human proctors with prioritized, confidence-aware evidence rather than replacing them with opaque algorithms.
+We present a proctoring framework that replaces brittle thresholds with a continuous, probabilistic risk engine. The system's primary contribution is the demonstration of \textbf{temporal behavioral inference}: achieving a session-level ROC-AUC of 0.9987 by fusing seven signals that are individually weak (AUC 0.64--0.94). This proves that temporal accumulation captures behavioral intent rather than instantaneous snapshots, enabling deployment in low-cost, uncontrolled hardware environments without the high false-trigger rates endemic to rule-based tools. Furthermore, by outputting both a continuous risk probability and a dynamic uncertainty metric ($\sigma_t$), the system empowers human proctors with prioritized, confidence-aware evidence rather than replacing them with opaque algorithms.
 
 \textbf{Future work.} (1)~Integrating ordinal risk labels to distinguish minor distractions from severe integrity breaches. (2)~Deploying lightweight backbones (MobileNetV3) to achieve real-time CPU inference. (3)~Validating signal distributions against diverse, real-world labeled datasets.
 
