@@ -17,6 +17,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     network: { status: 'idle', latency: null },
     camera: { status: 'idle' },
     mic: { status: 'idle' },
+    screen: { status: 'idle' },
     fullscreen: { status: 'idle' }
   });
   const [error, setError] = useState(null);
@@ -48,25 +49,42 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
 
   // Step 1: Hardware Check
   const runHardwareCheck = async () => {
+    setError(null);
     setChecks(prev => ({ 
       ...prev, 
       camera: { status: 'loading' },
-      mic: { status: 'loading' }
+      mic: { status: 'loading' },
+      screen: { status: 'loading' }
     }));
     
+    // Check multiple displays (Window Management isExtended heuristic)
+    const hasMultipleDisplays = window.screen && (window.screen.isExtended === true || window.screen.width > 2560);
+    if (hasMultipleDisplays) {
+      setChecks(prev => ({ 
+        ...prev, 
+        camera: { status: 'error' },
+        mic: { status: 'error' },
+        screen: { status: 'error' }
+      }));
+      setError("Multiple displays connected. Please disconnect external monitors before starting the examination.");
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       stream.getTracks().forEach(track => track.stop());
       setChecks(prev => ({ 
         ...prev, 
         camera: { status: 'success' },
-        mic: { status: 'success' }
+        mic: { status: 'success' },
+        screen: { status: 'success' }
       }));
     } catch (err) {
       setChecks(prev => ({ 
         ...prev, 
         camera: { status: 'error' },
-        mic: { status: 'error' }
+        mic: { status: 'error' },
+        screen: { status: 'error' }
       }));
       setError("Hardware access denied. Please enable camera and microphone permissions.");
     }
@@ -75,7 +93,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
   const nextStep = () => {
     if (currentStep === 0 && checks.network.status === 'success') setCurrentStep(1);
     if (currentStep === 1) runHardwareCheck().then(() => {
-        if (checks.camera.status === 'success') setCurrentStep(2);
+        if (checks.camera.status === 'success' && checks.screen.status === 'success') setCurrentStep(2);
     });
     if (currentStep === 2) setCurrentStep(3);
   };
@@ -166,6 +184,13 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                     <span className="font-bold text-slate-800">Microphone Array</span>
                   </div>
                   {checks.mic.status === 'success' ? <CheckCircle className="text-emerald-500" /> : <div className="w-5 h-5 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin"></div>}
+                </div>
+                <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
+                  <div className="flex items-center gap-3">
+                    <ShieldCheck size={20} className="text-slate-600" />
+                    <span className="font-bold text-slate-800">Display Check (Single Monitor)</span>
+                  </div>
+                  {checks.screen.status === 'success' ? <CheckCircle className="text-emerald-500" /> : checks.screen.status === 'error' ? <AlertCircle className="text-red-500" /> : <div className="w-5 h-5 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin"></div>}
                 </div>
               </div>
 

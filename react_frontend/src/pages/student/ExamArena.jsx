@@ -8,7 +8,7 @@ import SafeZoneHud from '../../components/exam/SafeZoneHud';
 import CodeEditor from '../../components/exam/CodeEditor';
 import EssayWorkspace from '../../components/exam/EssayWorkspace';
 import QuizWorkspace from '../../components/exam/QuizWorkspace';
-import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen } from 'lucide-react';
+import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen, Calculator, ShieldCheck } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import ConfirmModal from '../../components/exam/ConfirmModal';
 
@@ -30,6 +30,8 @@ export default function ExamArena() {
   const [cameraConnected, setCameraConnected] = useState(true);
   const [timeLeft, setTimeLeft] = useState(3600); // Default 60 mins
   const [securityLogs, setSecurityLogs] = useState([]);
+  const [isCalcOpen, setIsCalcOpen] = useState(false);
+  const [calcExpression, setCalcExpression] = useState('');
   
   // Sentinel Enforcement State
   const [isLocked, setIsLocked] = useState(false);
@@ -202,15 +204,26 @@ export default function ExamArena() {
         reportViolation('FULLSCREEN_EXIT');
       }
     };
+    const handleCutCopyPaste = (e) => {
+      e.preventDefault();
+      toast.error("SECURITY ALERT: Cut, copy, and paste are restricted inside the Exam Arena!");
+      reportViolation('CLIPBOARD_ACCESS');
+    };
     window.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleBlur);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('copy', handleCutCopyPaste);
+    document.addEventListener('cut', handleCutCopyPaste);
+    document.addEventListener('paste', handleCutCopyPaste);
     return () => {
       window.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('copy', handleCutCopyPaste);
+      document.removeEventListener('cut', handleCutCopyPaste);
+      document.removeEventListener('paste', handleCutCopyPaste);
     };
-  }, [isArenaActive, reportViolation]);
+  }, [isArenaActive, reportViolation, toast]);
 
   const handleFinalizeAttempt = (isAuto = false) => {
     if (isAuto) {
@@ -352,6 +365,12 @@ export default function ExamArena() {
           </div>
 
           <div className="flex items-center space-x-4">
+             <button
+               onClick={() => setIsCalcOpen(!isCalcOpen)}
+               className="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest shadow-md transition-all active:scale-95 flex items-center gap-2"
+             >
+               <Calculator size={14} className="text-indigo-400" /> Calc
+             </button>
              <button 
                className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 transition-all active:scale-95"
                onClick={() => handleFinalizeAttempt(false)}
@@ -546,6 +565,60 @@ export default function ExamArena() {
           </div>
 
        </main>
+
+       {/* Floating Calculator Overlay */}
+       {isCalcOpen && (
+         <div className="fixed bottom-6 right-6 bg-slate-900 text-white p-5 rounded-2xl shadow-2xl border border-slate-700 w-64 z-50 animate-in slide-in-from-bottom-5 duration-300">
+           <div className="flex justify-between items-center mb-4">
+             <span className="text-xs font-black uppercase tracking-widest text-slate-400">Scientific Calc</span>
+             <button 
+               onClick={() => setIsCalcOpen(false)} 
+               className="text-slate-400 hover:text-white font-bold text-sm"
+             >
+               ✕
+             </button>
+           </div>
+           <div className="bg-slate-950 p-3 rounded-xl mb-4 text-right font-mono text-lg overflow-x-auto min-h-[48px] select-all border border-slate-800">
+             {calcExpression || '0'}
+           </div>
+           <div className="grid grid-cols-4 gap-2">
+             {['C', '(', ')', '/', '7', '8', '9', '*', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '←', '='].map((char) => {
+               const handleBtnClick = () => {
+                 if (char === 'C') {
+                   setCalcExpression('');
+                 } else if (char === '=') {
+                   try {
+                     const sanitized = calcExpression.replace(/[^0-9+\-*/().]/g, '');
+                     const result = Function(`"use strict"; return (${sanitized})`)();
+                     setCalcExpression(String(result));
+                   } catch (err) {
+                     setCalcExpression('Error');
+                   }
+                 } else if (char === '←') {
+                   setCalcExpression(prev => prev.slice(0, -1));
+                 } else {
+                   setCalcExpression(prev => prev === 'Error' ? char : prev + char);
+                 }
+               };
+               return (
+                 <button
+                   key={char}
+                   onClick={handleBtnClick}
+                   className={`py-2.5 rounded-lg font-bold text-xs transition-all active:scale-90 ${
+                     char === 'C' ? 'bg-rose-500 hover:bg-rose-600 text-white' :
+                     char === '=' ? 'bg-indigo-600 hover:bg-indigo-700 text-white' :
+                     ['/', '*', '-', '+'].includes(char) ? 'bg-slate-800 hover:bg-slate-700 text-indigo-400' :
+                     'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                   }`}
+                 >
+                   {char}
+                 </button>
+               );
+             })}
+           </div>
+         </div>
+       )}
+
        <ConfirmModal
           isOpen={isConfirmModalOpen}
           title="Finalize Assessment?"
