@@ -81,7 +81,13 @@ To overcome the limitations of static models, recent work treats proctoring as a
 \section{Methodology}
 \label{sec:methodology}
 
-The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising seven neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion. 
+The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising seven neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion. The complete end-to-end framework layout is illustrated in Fig.~\ref{fig:arch}.
+
+\begin{figure}[!ht]
+\centerline{\includegraphics[width=\columnwidth]{system_architecture}}
+\caption{System architecture of the proposed Temporal Behavioral Inference Engine (TBIE). The One-Shot Identity Embedder (IDE based on ResNet-50) is shared across the enrollment and per-frame phases. The immutable enrollment template $e_0$ serves as a static anchor for the Identity Instability Monitor (IIM) and Long-Term Drift Detector (LDD). Presence (PAM), eye gaze (GAM), pose-gaze dynamics (HGDM), and environmental sound (AAM) are processed in parallel before converging at the Risk Fusion Engine (RFE) for temporal GRU-based classification.}
+\label{fig:arch}
+\end{figure}
 
 \subsection{Enrollment and Identity Anchoring}
 During enrollment, the system captures a single reference image $I_{\mathrm{ref}}$ from the student's webcam and extracts a 256-dimensional $L_2$-normalized identity embedding $e_0$ using a One-Shot Identity Embedder (IDE) based on the ResNet-50~\cite{He2016} architecture:
