@@ -324,8 +324,112 @@ def workflow():
     plt.close()
 
 
+def architecture_ieee():
+    fig, ax = plt.subplots(figsize=(11, 13))
+    ax.set_xlim(-0.5, 11.5)
+    ax.set_ylim(-0.5, 13.5)
+    ax.axis('off')
+    
+    # ── Layer 1: Feature Extraction & Identity Constraints ──
+    draw_group_box(ax, 5.5, 11.0, 10.5, 4.2, "Feature Extraction & Identity Constraints")
+    
+    # Enrollment path
+    draw_parallelogram(ax, 2.5, 12.5, 2.5, 0.6, "Enrollment Image\n$I_{ref}$")
+    draw_rounded_rect(ax, 2.5, 11.3, 2.5, 0.7, "ResNet-50\n(Shared Weights)", bold=True)
+    draw_cylinder(ax, 2.5, 10.1, 3.0, 0.7, "Immutable Embedding $e_0$\n(Fixed Reference)")
+    orth_arrow(ax, (2.5, 12.2), (2.5, 11.65))
+    orth_arrow(ax, (2.5, 10.95), (2.5, 10.45))
+    
+    # Live path
+    draw_parallelogram(ax, 7.5, 12.5, 2.3, 0.6, "Live Frame\n$I_t$")
+    draw_rounded_rect(ax, 7.5, 11.3, 2.3, 0.7, "ResNet-50\n(Shared Weights)", bold=True)
+    draw_rect(ax, 7.5, 10.1, 2.3, 0.6, "Probe Embedding\n$e_t$")
+    orth_arrow(ax, (7.5, 12.2), (7.5, 11.65))
+    orth_arrow(ax, (7.5, 10.95), (7.5, 10.4))
+    
+    # Comparison block
+    draw_rect(ax, 5.0, 10.1, 2.2, 0.6, "Sim $S_t = e_t \\cdot e_0$\nDelta $\\delta_t = e_t - e_0$")
+    orth_arrow(ax, (4.0, 10.1), (3.9, 10.1))
+    orth_arrow(ax, (6.35, 10.1), (6.1, 10.1))
+    
+    # ── Layer 2: Temporal Modeling (5 experts - visual only) ──
+    draw_group_box(ax, 5.5, 6.8, 10.5, 2.8, "Temporal Modeling Layer")
+    
+    # 5 expert boxes evenly spaced
+    experts_x = [1.5, 3.5, 5.5, 7.5, 9.5]
+    experts = [
+        "IIM: Instability\n(LSTM, $h$=32)",
+        "LDD: Drift\n(BiLSTM, $h$=128)",
+        "PAM: Presence\n(BiLSTM, $h$=64)",
+        "GAM: Gaze\n(BiLSTM$^2$, $h$=64)",
+        "HGDM: Head-Gaze\n(BiLSTM$^2$, $h$=64)",
+    ]
+    outputs = ["$U_t$", "$D_t$", "$P_t$", "$G_t$", "$H_t$"]
+    
+    for i, (ex, lbl) in enumerate(zip(experts_x, experts)):
+        draw_rounded_rect(ax, ex, 6.8, 1.5, 1.2, lbl)
+    
+    # Routing paths
+    # IIM gets S_t from comparison block
+    ax.plot([3.9, 2.8, 2.8, 1.5, 1.5], [10.1, 10.1, 8.8, 8.8, 7.4], color='black', lw=1.2, zorder=2)
+    
+    # LDD gets delta + S from comparison block
+    ax.plot([5.0, 5.0, 3.5, 3.5], [9.8, 8.6, 8.6, 7.4], color='black', lw=1.2, zorder=2)
+    
+    # PAM gets presence features from Live path (which is at 7.5)
+    ax.plot([7.5, 7.5, 5.5, 5.5], [9.8, 9.2, 9.2, 7.4], color='black', lw=1.2, zorder=2)
+    
+    # GAM gets gaze features from Live path (which is at 7.5)
+    ax.plot([7.5, 7.5, 7.5, 7.5], [9.8, 8.7, 8.7, 7.4], color='black', lw=1.2, zorder=2)
+    
+    # HGDM gets head-gaze features from Live path (which is at 7.5)
+    ax.plot([7.5, 7.5, 9.5, 9.5], [9.8, 8.9, 8.9, 7.4], color='black', lw=1.2, zorder=2)
+    
+    # Arrow heads at the end of each route
+    for ex in experts_x:
+        ax.annotate('', xy=(ex, 7.4), xytext=(ex, 7.41), arrowprops=dict(arrowstyle='->', color='black', lw=1.2, mutation_scale=10), zorder=2)
+    
+    # Signal output labels beneath each expert
+    for i, (ex, out) in enumerate(zip(experts_x, outputs)):
+        ax.text(ex, 6.0, out, ha='center', va='center', fontsize=9,
+                fontstyle='italic', zorder=5)
+    
+    # ── Layer 3: Risk Fusion ──
+    draw_group_box(ax, 5.5, 3.5, 10.5, 2.4, "Risk Fusion Layer")
+    
+    draw_rounded_rect(ax, 5.5, 3.5, 4.0, 1.2,
+                      "RFE: Risk Fusion Engine\n(GRU, session-level)", bold=True)
+    
+    # Route all experts to a common horizontal bus at y=4.4
+    for ex in experts_x:
+        ax.plot([ex, ex], [5.8, 4.4], color='black', lw=1.2, zorder=2)
+    # Horizontal bus
+    ax.plot([experts_x[0], experts_x[-1]], [4.4, 4.4], color='black', lw=1.2, zorder=2)
+    # Single down arrow to RFE
+    orth_arrow(ax, (5.5, 4.4), (5.5, 4.1))
+    
+    # ── Output ──
+    draw_rect(ax, 5.5, 1.2, 3.5, 0.8,
+              "Risk & Uncertainty Trajectory\n$[\\mu_t, \\log \\sigma_t^2]^\\top = W_o h_t + b_o$")
+    orth_arrow(ax, (5.5, 2.9), (5.5, 1.6))
+    
+    # Final session verdict
+    draw_oval(ax, 5.5, 0.0, 2.5, 0.6, "Session Verdict")
+    orth_arrow(ax, (5.5, 0.8), (5.5, 0.3))
+    
+    fig_path = os.path.join(OUT_DIR, 'ieee_architecture.png')
+    plt.savefig(fig_path)
+    plt.close()
+    
+    # Copy to manuscripts figures directory
+    import shutil
+    dest_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../manuscripts/figures/ieee_architecture.png')
+    shutil.copy(fig_path, dest_path)
+
+
 if __name__ == '__main__':
     print('Generating formal IEEE flowchart and architecture diagrams...')
     architecture()
+    architecture_ieee()
     workflow()
     print(f'Output saved to {OUT_DIR}')
