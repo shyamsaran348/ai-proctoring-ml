@@ -81,11 +81,11 @@ To overcome the limitations of static models, recent work treats proctoring as a
 \section{Methodology}
 \label{sec:methodology}
 
-The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising six neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion. The complete end-to-end framework layout is illustrated in Fig.~\ref{fig:arch}.
+The proposed Temporal Behavioral Inference Engine (TBIE) operates through a cascaded temporal architecture comprising seven neural components organized into three sequential phases: Enrollment, Per-Frame Signal Extraction, and Probabilistic Risk Fusion. The complete end-to-end framework layout is illustrated in Fig.~\ref{fig:arch}.
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{ieee_architecture}}
-\caption{System architecture of the proposed Temporal Behavioral Inference Engine (TBIE) tailored for visual proctoring. The One-Shot Identity Embedder (IDE based on ResNet-50) is shared across the enrollment and per-frame phases. The immutable enrollment template $e_0$ serves as a static anchor for the Identity Instability Monitor (IIM) and Long-Term Drift Detector (LDD). Presence (PAM), eye gaze (GAM), and pose-gaze dynamics (HGDM) are processed in parallel before converging at the Risk Fusion Engine (RFE) for temporal GRU-based classification.}
+\caption{System architecture of the proposed 6-signal Temporal Behavioral Inference Engine (TBIE) for visual online proctoring.}
 \label{fig:arch}
 \end{figure}
 
@@ -141,49 +141,28 @@ By outputting both $\rho_t$ and $\sigma_t$, the TBIE can explicitly distinguish 
 
 \begin{figure}[!t]
 \centerline{\includegraphics[width=\columnwidth]{ieee_evidence_accumulation}}
-\caption{Temporal evidence accumulation mechanism. Stage 1: Frame-level noisy component inputs ($S_t, U_t, G_t$), where individual signals are noisy and weak. Stage 2: Fused session-level risk trajectory $\rho_t$ and dynamic uncertainty $\sigma_t$ output by the RFE (GRU), showing noise suppression and evidence buildup.}
+\caption{Temporal evidence accumulation showing individual noisy signals (Stage 1) and the fused recurrent risk trajectory $\rho_t$ with uncertainty $\sigma_t$ (Stage 2).}
 \label{fig:evidence_accum}
 \end{figure}
 
-All six signal streams ($S_t, U_t, P_t, D_t, G_t, H_t$) converge into the RFE, which integrates evidence over the full session timescale. The diagnostic performance of individual component signals and the final fused risk estimate are detailed in Table~\ref{tab:components}, while Table~\ref{tab:summary} summarizes each component's operating horizon. This structured layout ensures the model learns to synthesize behavioral intent from temporal sequences rather than reacting to isolated noisy frames.
+All six signal streams ($S_t, U_t, P_t, D_t, G_t, H_t$) converge into the RFE, which integrates evidence over the full session timescale. The diagnostic task, operating horizon, and individual classification performance of each component are summarized in Table~\ref{tab:components}. This structured layout ensures the model learns to synthesize behavioral intent from temporal sequences rather than reacting to isolated noisy frames.
 
 \begin{table}[!t]
-\caption{Individual Component Performance}
+\caption{System Component Specifications and Performance}
 \label{tab:components}
 \centering
 \resizebox{\columnwidth}{!}{
-\begin{tabular}{llcc}
+\begin{tabular}{llccc}
 \toprule
-\textbf{Component} & \textbf{Task} & \textbf{ROC-AUC} & \textbf{Acc.} \\
+\textbf{Component} & \textbf{Purpose / Task} & \textbf{Operating Horizon} & \textbf{ROC-AUC} & \textbf{Accuracy} \\
 \midrule
-IDE & Identity similarity & 0.6400 & -- \\
-IIM & Short-term instability & 0.6500 & 0.6300 \\
-PAM & Presence \& attentiveness & 0.9226 & 0.8745 \\
-LDD & Long-term drift & 0.7848 & 0.7500 \\
-GAM & Gaze attentiveness & 0.8942 & 0.8210 \\
-HGDM & Pose-gaze dynamics & 0.9415 & 0.9120 \\
-\textbf{RFE} & \textbf{Multi-signal fusion} & \textbf{0.9987} & \textbf{--} \\
-\bottomrule
-\end{tabular}
-}
-\end{table}
-
-\begin{table}[!t]
-\caption{System Component Summary}
-\label{tab:summary}
-\centering
-\resizebox{\columnwidth}{!}{
-\begin{tabular}{llp{2.5cm}}
-\toprule
-\textbf{Component} & \textbf{Purpose} & \textbf{Timescale} \\
-\midrule
-\textbf{IDE} & Identity similarity & Frame-level \\
-\textbf{IIM} & Short-term instability & 5--10\,s window \\
-\textbf{PAM} & Presence modeling & 5--10\,s window \\
-\textbf{LDD} & Long-term drift & Full session (120 buf) \\
-\textbf{GAM} & Gaze modeling & 120-frame (Bi-LSTM) \\
-\textbf{HGDM} & Pose-gaze dynamics & 120-frame (Bi-LSTM) \\
-\textbf{RFE} & Risk accumulation & Full session \\
+IDE & Identity similarity verification & Frame-level & 0.6400 & -- \\
+IIM & Short-term identity instability & 5--10\,s window & 0.6500 & 0.6300 \\
+PAM & Presence \& attentiveness tracking & 5--10\,s window & 0.9226 & 0.8745 \\
+LDD & Long-term identity drift detection & 120-frame buffer & 0.7848 & 0.7500 \\
+GAM & Gaze attentiveness monitoring & 120-frame window & 0.8942 & 0.8210 \\
+HGDM & Pose-gaze correlation tracking & 120-frame window & 0.9415 & 0.9120 \\
+\textbf{RFE} & \textbf{Recurrent risk fusion engine} & \textbf{Full session} & \textbf{0.9987} & \textbf{--} \\
 \bottomrule
 \end{tabular}
 }
@@ -238,28 +217,9 @@ GAM Gaze ($G_t$) & $\mathcal{N}(0.80, 0.12)$ & $\mathcal{N}(0.55, 0.18)$ & Side-
 Our experimental analysis demonstrates the efficacy of the Temporal Behavioral Inference Engine (TBIE) across four key dimensions: signal ablation, baseline comparison, probability calibration, and computational complexity.
 
 \subsection{Signal Ablation Analysis}
-We conduct a leave-one-out ablation study on the full 6-signal system to evaluate the diagnostic contribution of each visual stream (Table~\ref{tab:ablation}). Ablating the Long-Term Drift Detector (LDD) yields the largest single-signal drop in sequence-level performance ($\Delta\text{ROC} = -0.0440$, $\Delta\text{PR} = -0.0364$), confirming that long-horizon embedding displacement tracking is the most critical component. Because the LDD is the only expert that maintains memory over the full 120-frame session buffer, short-window models are fundamentally unable to detect slow, adversarial substitution attacks. Ablating the short-term Instability Monitor (IIM) and Presence and Attentiveness Model (PAM) causes moderate drops ($\Delta\text{ROC}$ of $-0.0066$ and $-0.0064$, respectively).
+We conduct a leave-one-out ablation study on the full 6-signal system to evaluate the diagnostic contribution of each visual stream. Under the full configuration, the TBIE achieves a sequence-level ROC-AUC of 0.9987, a PR-AUC of 0.9988, and a Brier Score of 0.0126. Ablating the Long-Term Drift Detector (LDD) yields the largest single-signal drop in sequence-level performance, reducing the ROC-AUC to 0.9547 (a drop of $\Delta = -0.0440$), PR-AUC to 0.9624 ($\Delta = -0.0364$), and raising the Brier Score to 0.0819. This confirms that long-horizon embedding displacement tracking is the most critical component. Because the LDD is the only expert that maintains memory over the full 120-frame session buffer, short-window models are fundamentally unable to detect slow, adversarial substitution attacks. Ablating the short-term Instability Monitor (IIM) degrades the ROC-AUC to 0.9921 ($\Delta = -0.0066$, Brier Score 0.0248), while removing the Presence and Attentiveness Model (PAM) reduces it to 0.9923 ($\Delta = -0.0064$, Brier Score 0.0309). Removing the baseline face similarity (IDE) yields a minor degradation to 0.9972 ($\Delta = -0.0015$, Brier Score 0.0169).
 
 To isolate the specific contribution of eye gaze tracking, we compare a 4-signal baseline ($S, U, P, D$) against a 5-signal configuration ($S, U, P, D, G$) on a validation set enriched with scanning and cheating gaze behaviors. The addition of the Gaze Attentiveness Model (GAM) improves the session classification ROC-AUC from $0.5512$ to $0.9987$, indicating that gaze tracking is vital for capturing violations where the student's physical face remains present in the frame but their visual focus is directed toward external cheating materials.
-
-\begin{table}[!t]
-\caption{Signal Ablation Results (Full 6-Signal System)}
-\label{tab:ablation}
-\centering
-\resizebox{\columnwidth}{!}{
-\begin{tabular}{lccccc}
-\toprule
-\textbf{Model Configuration} & \textbf{ROC-AUC} & \textbf{$\Delta$ROC} & \textbf{PR-AUC} & \textbf{$\Delta$PR} & \textbf{Brier} \\
-\midrule
-\textbf{Full 6-Signal System} & \textbf{0.9987} & -- & \textbf{0.9988} & -- & \textbf{0.0126} \\
-Ablate IDE (Identity similarity) & 0.9972 & $-0.0015$ & 0.9977 & $-0.0011$ & 0.0169 \\
-Ablate IIM (Short-term instability) & 0.9921 & $-0.0066$ & 0.9942 & $-0.0047$ & 0.0248 \\
-Ablate PAM (Presence detection) & 0.9923 & $-0.0064$ & 0.9934 & $-0.0054$ & 0.0309 \\
-\textbf{Ablate LDD (Identity drift)} & \textbf{0.9547} & \textbf{$-0.0440$} & \textbf{0.9624} & \textbf{$-0.0364$} & \textbf{0.0819} \\
-\bottomrule
-\end{tabular}
-}
-\end{table}
 
 \subsection{Comparison Against Baselines}
 We benchmark the proposed Temporal GRU (B5) against four baseline systems representing increasingly capable proctoring paradigms:
@@ -274,7 +234,7 @@ As shown in Table~\ref{tab:comparative_results} and Figure~\ref{fig:perf_results
 
 \begin{figure}[!t]
 \centerline{\includegraphics[width=\columnwidth]{ieee_performance_results}}
-\caption{Empirical performance evaluation. (a) ROC-AUC and Brier Score baseline comparisons of the Gated Recurrent Unit against other architectures. (b) Inferred risk trajectories ($\rho_t$) over time for Genuine, Abrupt, and Sophisticated Drift behavioral classes.}
+\caption{Empirical evaluation showing (a) baseline model comparisons (ROC-AUC and Brier Score), and (b) inferred risk trajectories $\rho_t$ across different behavioral classes.}
 \label{fig:perf_results}
 \end{figure}
 
@@ -304,7 +264,7 @@ Figure~\ref{fig:perf_results}(b) visualizes the inferred risk trajectories ($\rh
 
 \begin{figure}[!t]
 \centerline{\includegraphics[width=\columnwidth]{ieee_pose_gaze_decoupling}}
-\caption{Decoupling of head pose and gaze dynamics. Coupled behavior maintains strong yaw correlation, while anomalies (phone usage, secondary screen glancing) create distinct distribution shifts captured by HGDM.}
+\caption{Head pose and gaze decoupling dynamics. Normal behavior exhibits strong correlation, whereas visual anomalies create measurable distribution shifts.}
 \label{fig:pose_gaze_decoupling}
 \end{figure}
 
@@ -334,30 +294,24 @@ RFE (Gated Recurrent Unit) & 4.2K & 0.03\,MB & 3.05\,ms \\
 }
 \end{table}
 
-\section{Temporal Interpretability}
-% ===================================================================
-
+\subsection{Temporal Interpretability}
 To ensure the framework is not a black box, we implemented a temporal attribution mechanism using local sensitivity analysis. For each frame $t$, the contribution of signal $i$ to the risk $\rho_t$ is quantified by the absolute gradient $\left| \partial \rho_t / \partial x_{t,i} \right|$. Sensitivity analysis shows that the RFE correctly assigns high importance to identity drift ($D$) and instability ($I$) during a substitution attack, while suppressing noise in gaze and presence channels. This transparency enables human proctors to validate AI-generated verdicts by inspecting which behavioral dimension triggered the risk elevation---a critical requirement for deployment in high-stakes educational settings.
 
-% ===================================================================
 \section{Discussion}
-% ===================================================================
 
-\subsection{Why Weak Individual Signals Are a Feature}
+\subsection{Utility of Weak Behavioral Signals}
 A natural question is: \textit{why not improve the face matcher beyond AUC 0.64?} The low per-frame accuracy is a deliberate methodological choice supporting our central claim: \textbf{weak behavioral signals become powerful when fused temporally}. In practice, single-frame face matching is inherently unreliable due to glare, profile angles, and occlusion. If we used a near-perfect face matcher (AUC $> 0.95$), temporal modeling would be redundant. By demonstrating that the RFE achieves 0.9987 AUC from expert signals that are only 0.64--0.94 individually, we provide evidence that temporal inference filters out frame-level uncertainty to reach confident session-level verdicts (Figure~\ref{fig:evidence_accum}).
 
-\subsection{Role of the Head-Gaze Dynamics Model}
+\subsection{Analysis of Pose-Gaze Decoupling}
 The HGDM specifically targets complex cheating patterns where individual modalities are tricked but their \emph{correlation} is broken. As shown in Figure~\ref{fig:pose_gaze_decoupling}, normal behavior maintains a strong coupling between head pose and gaze direction, while anomalies like phone usage create measurable distribution shifts. This cross-modal consistency check adds a detection dimension that is orthogonal to identity-based signals.
 
-\subsection{Uncertainty-Aware False Positive Mitigation}
+\subsection{Uncertainty-Aware Alert Mitigation}
 A major challenge with automated proctoring is the generation of unjustified flags due to environmental noise. Our integration of continuous uncertainty estimation ($\sigma_t$) addresses this by decoupling the risk magnitude ($\rho_t$) from prediction confidence. This allows institutions to implement dual-threshold policies: high-risk/low-uncertainty events are flagged for review, while high-risk/high-uncertainty events (often caused by poor lighting or occlusion) can be discarded, explicitly protecting examinees from algorithmic brittleness.
 
-\subsection{Why LDD Ablation Causes the Largest Drop}
+\subsection{Impact of Memory Horizons in Drift Detection}
 LDD is the only component accumulating the full 120 frames of embedding displacement. Short-window models completely miss slow substitution drift---the most sophisticated attack vector. The marginal gain of the GRU over the flattened MLP reflects the value of \textbf{ordered temporal representation}: knowing \emph{when} evidence appears relative to the session timeline carries diagnostic information.
 
-% ===================================================================
 \section{Ethics and Limitations}
-% ===================================================================
 
 \textbf{Ethical design.} The system produces continuous risk probabilities rather than binary verdicts, preventing automatic disqualification bias. The one-shot enrollment constraint enforces privacy: no persistent behavioral profile is stored beyond the session.
 
