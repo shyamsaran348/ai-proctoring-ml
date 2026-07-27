@@ -348,11 +348,16 @@ def architecture_ieee():
     for x, text in zip(experts_x, experts):
         draw_rounded_rect(ax, x, 3.5, 1.3, 0.9, text, fontsize=8)
         
-    # Draw arrows from Input Box to each expert
+    # Draw bus routing from Input Box to each expert
     # Bottom of input box is at y = 5.15
     # Top of experts is at y = 3.95
+    # Central downward trunk to bus at y = 4.5
+    ax.plot([4.0, 4.0], [5.15, 4.5], color='black', lw=1.2, zorder=2)
+    # Horizontal bus line
+    ax.plot([experts_x[0], experts_x[-1]], [4.5, 4.5], color='black', lw=1.2, zorder=2)
+    # Downward arrows from bus to each expert
     for x in experts_x:
-        orth_arrow(ax, (x, 5.15), (x, 3.95))
+        orth_arrow(ax, (x, 4.5), (x, 3.95))
         
     # ── Risk Fusion Engine ──
     draw_rounded_rect(ax, 4.0, 1.9, 3.5, 0.7, 
