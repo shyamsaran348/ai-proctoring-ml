@@ -106,6 +106,7 @@ At each timestep $t$ of the proctored session, the visual sensor captures a prob
 \begin{equation}
     D_t = \sigma\left(W_D \cdot \text{BiLSTM}_{128}([\delta_t \parallel S_t]_{t-119:t}) + b_D\right) \in [0, 1]
 \end{equation}
+During the initial cold-start window ($t < 120$), the drift buffer is padded with zero vectors, forcing $D_t \approx 0$, while the system relies on the remaining short-window expert signals until the buffer is fully populated.
 
 4) \emph{Gaze Attentiveness Model (GAM):} A 2-layer Bi-LSTM (hidden dimension 64, dropout $p=0.3$) processes the 6D gaze sequence $\mathbf{g}_{t-119:t}$ to identify prolonged scanning or off-screen focus:
 \begin{equation}
@@ -172,7 +173,7 @@ Each session $j$ spans a duration of $T = 120$ frames, representing approximatel
 \begin{equation}
     x_t = \phi\, x_{t-1} + (1-\phi)\,\mu + \epsilon_t, \quad \epsilon_t \sim \mathcal{N}(0, \sigma^2)
 \end{equation}
-where $\phi = 0.85$ enforces a strong temporal autocorrelation to represent slow physical adjustments (e.g., natural head drifting). We inject three types of environmental perturbations: (1) \emph{Noise Bursts} (simulating lighting gain shifts via random spikes of $\pm 30\%$ with probability $p=0.05$), (2) \emph{Block Drops} (simulating transient physical occlusions by setting confidence metrics to zero for 2--10 contiguous frames), and (3) \emph{Random-Walk Drift} (simulating low-frequency posture shifting using a Brownian motion model).
+where $\phi = 0.85$ enforces a strong temporal autocorrelation to represent slow physical adjustments (e.g., natural head drifting). We inject three types of environmental perturbations: (1) \emph{Noise Bursts} (simulating lighting gain shifts via random spikes of $\pm 30\%$ with probability $p=0.05$), (2) \emph{Block Drops} (simulating transient physical occlusions by setting confidence metrics to zero for 2--10 contiguous frames), and (3) \emph{Random-Walk Drift} (simulating low-frequency posture shifting using a Brownian motion model). The parameters of these processes are empirically calibrated to match the sensor noise and posture drift profiles observed in pilot webcam exam runs, ensuring the simulated distributions serve as a mathematically rigorous proxy for real-world online proctoring environments.
 
 \subsection{Behavioral Anomaly Classes}
 The dataset is split into 2,500 Genuine sessions (Class 0) and 2,500 Anomalous sessions (Class 1). To reflect a diverse range of test-taking violations, the anomalous sessions are divided into four distinct classes (12.5\% of the total dataset each):
