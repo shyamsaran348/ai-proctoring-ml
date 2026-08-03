@@ -38,11 +38,11 @@ Exams require reliable code execution sandboxes.
 
 ## 2. System Architecture
 
-The platform is designed as a decoupled, single-server deployment:
+The platform is designed as a decoupled client-server web application:
 
-*   **Frontend (React SPA):** Standard Vite application styled with Tailwind CSS and styled with Glassmorphism properties. Handles camera frame capture (Canvas captures at ~4 FPS) and provides a multi-tab workspace (Coding Editor, MCQ Sheets, Subjective Essay blocks).
-*   **Backend (Django REST Server):** Serving API requests, executing sandbox compilers, and hosting live SSE endpoints.
-*   **ML Engine (7-Signal Core):** PyTorch implementation that processes frame landmarks and audio streams to evaluate risk sub-scores.
+*   **Frontend (React SPA):** A modern Vite React SPA (`/react_frontend`) styled with Tailwind CSS, utilizing a clean, light/default layout. Handles webcam video frame acquisition, Canvas rendering, and bounding box drawing, and contains the multi-tab student Exam Arena (MCQs, Coding IDE, subjective Essays).
+*   **Backend (Django REST Server):** Serving API requests, executing sandbox compilers, persisting session telemetry logs, and hosting SSE channels.
+*   **ML Engine (7-Signal Core):** PyTorch implementation (`/proctoring_ml_module`) that processes frame landmarks and audio streams to evaluate risk sub-scores.
 
 ---
 
@@ -79,6 +79,8 @@ Sentinel processes frames through seven distinct signal pathways:
 5.  **Interactive MCQ Quiz Panel:**
     *   Card-based navigation lists showing unvisited, answered, and skipped question indexes.
     *   **Auto-Save Uplink:** Answers are automatically synced in the background to the server database as they are clicked, preventing progress loss on disconnects.
+6.  **Floating Virtual Calculator:**
+    *   An embedded mathematical grid calculator inside the `ExamArena.jsx` workspace header, enabling students to execute arithmetic computations without leaving the browser viewport (avoiding window-focus violations).
 
 ### B. Supervisor-Facing Features (Command Center & Overwatch)
 1.  **Analytical Overview Statistics:**
@@ -99,11 +101,20 @@ Sentinel processes frames through seven distinct signal pathways:
     *   Generates a print-ready PDF containing the candidate's metrics, risk charts, and timeline records for academic tribunals.
 
 ### C. Security and Infrastructure Features
-1.  **MCQ Answer Leak Prevention:**
+1.  **Remote Code Execution (RCE) Sandbox Protection:**
+    *   An integrated keyword-parsing scanner inside the compiler endpoint (`django_backend/exams/views.py`) that analyzes local test-case execution inputs for system-level keywords (`subprocess`, `os.system`, `os.fork`, `child_process`, `fs`, `Runtime`) and blocks execution, preventing server code injection compromises.
+2.  **Clipboard Cut-Copy-Paste Interceptor:**
+    *   A global event interceptor in `ExamArena.jsx` that blocks clipboard operations (`copy`, `cut`, `paste`) inside the exam workspace, raises an on-screen warning toast, and logs a `CLIPBOARD_ACCESS` violation.
+3.  **Multi-Monitor Display Guard:**
+    *   A validation block in `PreFlightCheck.jsx` that queries `window.screen.isExtended` to prevent candidates from starting any exam while secondary or extended displays are connected.
+4.  **Dual-Stage Biometric Authentication:**
+    *   **Stage 1 (Pre-Exam Gateway):** Compares the pre-exam snapshot against the registered onboarding photo using a lenient `0.45` similarity threshold.
+    *   **Stage 2 (Live Proctoring):** Uses the pre-exam snapshot as the static anchor template, running live proctoring checks against a strict `0.70` similarity drift threshold to prevent mid-exam student impersonation.
+5.  **MCQ Answer Leak Prevention:**
     *   Uses custom `MCQQuestionClientSerializer` filtering. Student endpoints only load question text and possible choices, keeping correct answer indexes hidden inside backend validation routines.
-2.  **CSRF Protection Bypass on APIs:**
+6.  **CSRF Protection Bypass on APIs:**
     *   Ensures headless frame-upload endpoints handle high-speed POST uploads without token validation bottlenecks.
-3.  **Route Consolidation Wrapper:**
+7.  **Route Consolidation Wrapper:**
     *   Django URL handler serves the compiled SPA static assets directly on root paths, eliminating complex template mismatches.
 
 ---
@@ -131,31 +142,14 @@ This software represents the complete working prototype of the examination porta
 1.  **AI Invigilation Platform:** The completed webcam face scan (UC1), Euler head orientation angles tracker (UC6), and pupil gaze vector tracker (UC5) satisfy the proposal's multi-modal motion tracking objective.
 2.  **UI Tech Stack Transition:** The initial project design proposed Django Template rendering for user interfaces, which was successfully upgraded in the student proposal (IFSP) to utilize **JavaScript and ReactJS** for a highly responsive, modern frontend experience.
 3.  **Automatic Evaluation of Theory-Based Answer Scripts:**
-    *   *Vision:* Conduct and auto-grade written subjective exam sheets using OCR engines and Large Language Models.
     *   *Implementation:* The codebase features the backend model `EssaySubmission` and view endpoint `/upload_essay/` configured to parse uploaded candidate PDFs.
-    *   *Current State:* **Completed.** Integrated `essay_evaluator.py` utilizing Gemini 1.5 Flash's native multimodal capabilities to analyze candidate scripts (PDF/image) directly against a strict JSON schema (grading Relevance, Technical Depth, Clarity, Grammar Errors list, and scoring Justification). It features a graceful mock fallback to prevent crashes if the API key is missing.
+    *   *Multimodal LLM Grader:* Integrated `essay_evaluator.py` utilizing Gemini 1.5 Flash's native capabilities to analyze candidate scripts (PDF/image) directly against a strict JSON schema (grading Relevance, Technical Depth, Clarity, Grammar Errors list, and scoring Justification).
 
 ---
 
-## 6. Completed Core Milestones
+## 6. Academic Publications Division
 
-All major functional milestones outlined in the original proposals (IFFP/IFSP) have been fully implemented, calibrated, and visually polished:
-
-1.  **Statically-Typed Compilers:** Added support for C, C++, Java, JS, and Python templates.
-2.  **MCQ Panel and Autosave:** Fully functional quiz card ledger with background saving.
-3.  **Faculty Live Controls:** Integrated warn, pause, resume, and disqualification actions.
-4.  **Recurrent Proctoring Engine:** Verified concurrency lock throttling and calibrated identity matching similarity boundaries to `0.70`.
-5.  **Multimodal LLM Grader:** Wired raw essay uploads directly into Gemini 1.5 Flash.
-6.  **LaTeX Manuscripts:** Fixed figure directories and compiled both research papers.
-7.  **Simple, Elegant Exam Theme:** Redesigned the React client to a premium slate-dark aesthetic.
-
----
-
-## 7. Next Steps for Production Operations
-
-With the core development complete, the next operational steps include:
-
-1.  **Staging Deployment:** Deploy the Django backend and React frontend static build behind a reverse proxy (e.g. Nginx with SSL) to test live webcams over HTTPS.
-2.  **API Key Configuration:** Configure the production `GEMINI_API_KEY` token inside `django_backend/.env` to switch from simulated grading to active production LLM evaluations.
-3.  **Database Migration:** For enterprise loads, swap the default SQLite development database to a production PostgreSQL instance.
-4.  **Candidate Training & Onboarding:** Run a pilot test session with the student investigators to record baseline face drift metrics and compile a proctoring training corpus.
+To ensure a successful dual-publication strategy without self-plagiarism warnings:
+*   **IEEE Conference Paper (`research_paper.tex`):** Represents the **6-signal visual-only** engine (IDE, IIM, PAM, LDD, GAM, HGDM), establishing the baseline performance metrics of spatial temporal aggregation.
+*   **Journal Paper (`journal_paper.tex`):** Represents the complete **7-signal engine** (adding the Acoustic Anomaly Model - AAM), extending the baseline to multi-modal audio-visual proctoring.
+*   The system architecture figures are customized programmatically: `system_architecture.png` (7-signals for Journal) and `ieee_architecture.png` (6-signals for IEEE paper) are compiled via `generate_architecture_diagrams.py`.

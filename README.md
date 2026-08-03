@@ -12,22 +12,29 @@
      - [UC2: Identity Instability Model (IIM)](#uc2-identity-instability-model-iim)
      - [UC3: Presence and Attentiveness Model (PAM)](#uc3-presence-and-attentiveness-model-pam)
      - [UC4: Long-Term Drift Detector (LDD)](#uc4-long-term-drift-detector-ldd)
-     - [GAM: Gaze Attentiveness Model (Phase 17)](#gam-gaze-attentiveness-model-phase-17)
-     - [HGDM: Head-Gaze Dynamics Model (Phase 18)](#hgdm-head-gaze-dynamics-model-phase-18)
-     - [AAM: Acoustic Anomaly Model (Phase 19)](#aam-acoustic-anomaly-model-phase-19)
-   - [Stage 3: Risk Fusion Engine (RFE / UC5)](#stage-3-risk-fusion-engine-rfe--uc5)
+     - [GAM: Gaze Attentiveness Model](#gam-gaze-attentiveness-model)
+     - [HGDM: Head-Gaze Dynamics Model](#hgdm-head-gaze-dynamics-model)
+     - [AAM: Acoustic Anomaly Model](#aam-acoustic-anomaly-model)
+   - [Stage 3: Risk Fusion Engine (RFE / UC5)](#stage-3-risk-fusion-engine-rfe)
 5. [Mathematical Formulation](#5-mathematical-formulation)
 6. [Real-Time Calibration, Strictness & Fast-Recovery](#6-real-time-calibration-strictness--fast-recovery)
    - [6.1 Temporal Smoothing (EMA Filter)](#61-temporal-smoothing-ema-filter)
    - [6.2 Aleatoric Uncertainty Gate](#62-aleatoric-uncertainty-gate)
-   - [6.3 Configurable strictness Tiering](#63-configurable-strictness-tiering)
+   - [6.3 Configurable Strictness Tiering](#63-configurable-strictness-tiering)
    - [6.4 Heuristic Fast-Recovery Dynamics](#64-heuristic-fast-recovery-dynamics)
-7. [Data Flow and Lifecycle](#7-data-flow-and-lifecycle)
-8. [Experimental Results & System Evaluation](#8-experimental-results--system-evaluation)
-9. [Codebase Structure & Modules](#9-codebase-structure--modules)
-10. [Installation, Setup & Deployment](#10-installation-setup--deployment)
-11. [API Documentation (For Developers)](#11-api-documentation-for-developers)
-12. [Ethical Considerations & Bias Mitigation](#12-ethical-considerations--bias-mitigation)
+7. [Security & Sandbox Protections](#7-security--sandbox-protections)
+   - [7.1 Remote Code Execution (RCE) Protection Shield](#71-remote-code-execution-rce-protection-shield)
+   - [7.2 Clipboard Action Interceptor](#72-clipboard-action-interceptor)
+   - [7.3 Multi-Monitor Display Guard](#73-multi-monitor-display-guard)
+   - [7.4 Dual-Stage Biometric Authentication](#74-dual-stage-biometric-authentication)
+   - [7.5 Floating Virtual Calculator](#75-floating-virtual-calculator)
+8. [Data Flow and Lifecycle](#8-data-flow-and-lifecycle)
+9. [Experimental Results & System Evaluation](#9-experimental-results--system-evaluation)
+10. [Academic Publications Strategy](#10-academic-publications-strategy)
+11. [Codebase Structure & Modules](#11-codebase-structure--modules)
+12. [Installation, Setup & Deployment](#12-installation-setup--deployment)
+13. [API Documentation (For Developers)](#13-api-documentation-for-developers)
+14. [Ethical Considerations & Bias Mitigation](#14-ethical-considerations--bias-mitigation)
 
 ---
 
@@ -72,13 +79,11 @@ Our architecture adheres to four strict engineering constraints:
 
 ## 3. System Architecture Overview
 
-The system is a hybrid combination of a robust, state-saving web application (Django) and a continuous inference layer (PyTorch). 
-
-![Full System Workflow Diagram](./workflow.jpg)
+The system is a hybrid combination of a robust, state-saving web application (Django REST Framework + React SPA) and a continuous inference layer (PyTorch).
 
 ### High-Level Topology
-1.  **Client-Side Browser (Vanilla JS/HTML5):** Captures the webcam feed, draws bounding boxes, and POSTs Base64 image frames to the backend at approximately 5 frames per second (FPS). It holds NO machine learning logic.
-2.  **Web Backend (Django 4.2 API):** Manages user authentication, the coding exam interface, and data persistence into SQLite/PostgreSQL. It securely holds the permanent student roster and handles routing.
+1.  **Client-Side Browser (Vite + React SPA):** A responsive exam interface featuring a modern Coding Editor, MCQ Quiz card decks, a floating mathematical calculator, and pre-flight display/webcam system checks. Pushes webcam canvas frames to the backend at approximately ~5 frames per second (FPS).
+2.  **Web Backend (Django 4.2 API):** Manages user authentication, test case validations, sandboxed compilation runners, and telemetry database logs.
 3.  **The ML Adapter (`MLProctoringAdapter`):** The synchronous bridge. It converts Base64 images into normalized PyTorch Tensors.
 4.  **The Engine (`ProctoringEngine`):** The Python class holding 7 deep learning models in memory, managing the recurrent state updates for the live session.
 
@@ -92,7 +97,7 @@ The core `ProctoringEngine` encapsulates seven dedicated neural network sub-mode
 * **File:** `proctoring_ml_module/models/architectures.py -> ResNetEmbedder`
 * **Purpose:** Feature extraction and One-to-One facial verification. 
 * **Mechanism:** We utilize a pre-trained internal `ResNet-50` backbone, truncated before the final classification head and replaced with a 256-dimensional embedding projection layer normalized by $L_2$ norm. 
-* **Enrollment Constraint:** When a session begins (`start_session()`), the student provides a webcam snapshot. This is pushed through IDE to create $e_0 \in \mathbb{R}^{256}$. This embedding is cached and mathematically locked for the duration of the test.
+* **Enrollment Constraint:** When a session begins, the student provides a webcam snapshot. This is pushed through IDE to create $e_0 \in \mathbb{R}^{256}$. This embedding is cached and mathematically locked for the duration of the test.
 * **Cost:** This is the heaviest component, accounting for 24.03M parameters and ~47.7ms latency on a CPU.
 
 ### Stage 2: Per-Frame Signal Extraction (The 6 Temporal Experts)
@@ -116,19 +121,19 @@ Every incoming live frame $I_t$ is first pushed through the generic IDE to yield
 * **Target Behavior:** This is the most critical model in the pipeline. It defends against "Sophisticated Drift"—where an adversary slowly changes lighting, camera angles, or introduces partial occlusion to gradually transition the valid user to an imposter without causing a massive instantaneous drop in similarity.
 * **Output:** $D_t \in [0,1]$
 
-#### GAM: Gaze Attentiveness Model (Phase 17)
+#### GAM: Gaze Attentiveness Model
 * **Architecture:** 2-Layer Bi-Directional LSTM (Hidden Dimension = 64)
 * **Input:** A 6-dimensional gaze vector $\mathbf{g}_t = [\psi_t^g, \theta_t^g, x_t^p, y_t^p, b_t, v_t^g]$ including gaze pitch/yaw, relative pupil coordinates, blink frequency, and angular saccade velocity.
 * **Target Behavior:** Tracks purely oculomotor behavior. Flags if the student is systematically reading unseen text off-screen, exhibiting high-frequency saccades, or maintaining extended hard gaze at non-screen coordinates.
 * **Output:** $G_t \in [0,1]$
 
-#### HGDM: Head-Gaze Dynamics Model (Phase 18)
+#### HGDM: Head-Gaze Dynamics Model
 * **Architecture:** 2-Layer Bi-Directional LSTM (Hidden Dimension = 64)
 * **Input:** A 7-dimensional cross-modal vector tracking the *deltas* (derivatives) of both head pose and eye gaze simultaneously ($\mathbf{hg}_t = [\psi_t^h, \theta_t^h, \phi_t^h, \psi_t^g, \theta_t^g, \Delta\theta_t^h, \Delta\theta_t^g]$).
 * **Target Behavior:** Explores the decorrelation thesis. Legitimate users generally move their head and eyes in tandem to look at extreme wide angles. Cheaters utilizing mobile phones held low generally keep their head rigidly locked facing the webcam while drastically diverting their eye pitch downwards. The HGDM isolates this specific kinematic decoupling.
 * **Output:** $H_t \in [0,1]$
 
-#### AAM: Acoustic Anomaly Model (Phase 19)
+#### AAM: Acoustic Anomaly Model
 * **Architecture:** LSTM (Hidden Dimension = 32)
 * **Input:** Continuous raw audio decibel sequence $A_t^{\mathrm{raw}}$.
 * **Target Behavior:** Detects vocal frequency surges, suspicious ambient whispering, or sudden environment acoustic changes that indicate off-screen communication.
@@ -153,7 +158,7 @@ $$
 \rho_t \approx \mathbb{P}(\text{Violation at } t \mid I_{1:t}, I_{\mathrm{ref}})
 $$
 
-Because calculating this marginal posterior directly over high-dimensional pixels (e.g., $1920 \times 1080 \times 3$) is intractable, we project the observation space into lower-dimensional semantic embeddings via a frozen ResNet-50 backbone $f_\theta$:
+Because calculating this marginal posterior directly over high-dimensional pixels is intractable, we project the observation space into lower-dimensional semantic embeddings via a frozen ResNet-50 backbone $f_\theta$:
 
 $$
 e_t = \frac{f_\theta(I_t)}{\| f_\theta(I_t) \|_2} \in \mathbb{R}^{256}
@@ -229,15 +234,38 @@ This resets the GRU hidden state back to the neutral origin, instantly restoring
 
 ---
 
-## 7. Data Flow and Lifecycle
+## 7. Security & Sandbox Protections
+
+To secure the local environment against active exploitation, the platform incorporates five system-level shields:
+
+### 7.1 Remote Code Execution (RCE) Protection Shield
+Students submit custom programs for grading in the IDE. To prevent local environment compromises, the compiler endpoint (`django_backend/exams/views.py -> execute_code`) intercepts the payload and parses it for system call vectors. If unauthorized keywords (`subprocess`, `os.system`, `os.fork`, `child_process`, `fs`, `Runtime`, `process.env`) are detected, execution is immediately aborted, returning a strict security error without executing the program on the backend shell.
+
+### 7.2 Clipboard Action Interceptor
+In high-stakes assessments, copy-pasting from external cheat sheets is a common vector. The `ExamArena.jsx` registers global DOM listeners for `copy`, `cut`, and `paste` events. When triggered, the copy/paste transaction is blocked, a warning popup is drawn over the workspace, and a `CLIPBOARD_ACCESS` event is appended to the telemetry stream.
+
+### 7.3 Multi-Monitor Display Guard
+Using a secondary monitor hidden from the primary webcam is a known proctoring loophole. The `PreFlightCheck.jsx` invokes `window.screen.isExtended` (or fallback boundaries checks) to scan the host machine for active screen distributions. If a secondary monitor is connected, the pre-flight check fails, locking the student out of the exam gate until the display cable is physically unplugged.
+
+### 7.4 Dual-Stage Biometric Authentication
+To ensure the identity validation is both secure and robust:
+*   **Stage 1 (Pre-Exam Gateway):** Compares the pre-exam snapshot against the registered onboarding photo using a lenient `0.45` similarity threshold to accommodate varying illumination or camera gains.
+*   **Stage 2 (Live Proctoring):** Uses the pre-exam snapshot as the static anchor template, running live proctoring checks against a strict `0.70` similarity drift threshold. If the user swaps seats mid-exam, the drift detector flags the violation instantly.
+
+### 7.5 Floating Virtual Calculator
+To prevent the student from alt-tabbing or leaving the browser window to perform simple arithmetic calculations, the `ExamArena.jsx` provides a toggleable virtual calculator. This keeps all mathematical queries inside the active viewport, preventing "lost focus" violation logs.
+
+---
+
+## 8. Data Flow and Lifecycle
 
 1. **Student Registration:**
    - Student signs up to the Django app.
-   - Provides a pristine master photo `reference.jpg`. Saved to `/django_backend/media/students/{username}/`.
+   - Provides a pristine master photo `reference.jpg` saved to `/django_backend/media/students/{username}/`.
 2. **Exam Start:**
    - Student clicks "Start Exam".
    - Browser asks for webcam permissions.
-   - A single snapshot is taken: `session_ref.jpg`. Saved to `/django_backend/media/sessions/{username}/{session_id}/`.
+   - A single snapshot is taken: `session_ref.jpg` saved to `/django_backend/media/sessions/{username}/{session_id}/`.
    - Django invokes `ProctoringEngine.start_session()`, effectively generating the immutable root embedding $e_0$.
 3. **Continuous Inference Loop (During Exam):**
    - The user's screen has a coding interface (left) and webcam preview (right).
@@ -256,13 +284,13 @@ This resets the GRU hidden state back to the neutral origin, instantly restoring
 
 ---
 
-## 8. Experimental Results & System Evaluation
+## 9. Experimental Results & System Evaluation
 
 The complete TBIE architecture and Uncertainty Framework was rigorously validated against 5,000 independent procedural exam sessions ($T=120$ frames each), representing an equal 50/50 split of Genuine attempts and diverse Cheating Anomalies (Drift, Absent, Flickering, and Phone Usage).
 
 ![Risk Trajectories for Session Archetypes](./trajectories.jpg)
 
-### 8.1 The Discriminative Value of Temporal Fusion
+### 9.1 The Discriminative Value of Temporal Fusion
 To evaluate the absolute separability, base similarity distributions were heavily overlapped to simulate real-world noise. Operating on a single instantaneous frame yields massive false alerts (ROC-AUC of merely `0.6400`). However, our recurrent sequential fusion achieves an outstanding **`0.9992` ROC-AUC**:
 
 | Component / Sub-Model | Observation Window | Independent Modality ROC-AUC |
@@ -274,143 +302,126 @@ To evaluate the absolute separability, base similarity distributions were heavil
 | HGDM (Cross-modal)    | ~4 Seconds (120F)  | 0.9415                       |
 | **RFE (Full Fusion)** | **Full Session**   | **0.9992**                   |
 
-### 8.2 Evidence Accumulation & Calibration Profile
-The GRU integrates continuous weak evidence into a highly stable risk trajectory, suppressing frame-level uncertainty:
+---
 
-![Evidence Accumulation Graph](./evidence_accumulation.jpg)
+## 10. Academic Publications Strategy
 
-With a predicted Expected Calibration Error (ECE) of `0.0072`, the system outputs extremely well-calibrated confidence intervals:
-
-![Reliability Diagram](./calibration.jpg)
-
-### 8.3 Leave-One-Out Ablation Study
-Ablation studies demonstrate that removing the Long-Horizon Drift Detector (LDD) causes the largest performance drop, leaving the system highly vulnerable to gradual impersonation:
-
-![Ablation Performance Impact](./ablation.jpg)
+To ensure a successful academic submission cycle without self-plagiarism or redundancy issues, the research is split into two complementary manuscripts:
+1.  **IEEE Conference Paper (`manuscripts/research_paper.tex`):** Introduces the **6-signal visual-only** framework, demonstrating how weak spatial markers (similarity, instability, presence, drift, gaze, head pose) achieve robust temporal fusion on CPU hardware.
+2.  **Journal Paper (`journal_paper.tex`):** Extends the core framework to a **7-signal audio-visual** pipeline by adding the Acoustic Anomaly Model (AAM) for a comprehensive journal-level submission.
+3.  Architecture figures are programmatically separated: `system_architecture.png` (7 signals for Journal) and `ieee_architecture.png` (6 signals for Conference) are generated automatically.
 
 ---
 
-## 9. Codebase Structure & Modules
+## 11. Codebase Structure & Modules
 
-The repository strictly demarcates the "Product" code from the "Model" code.
+The repository separates the frontend client, web backend server, ML engine core, and LaTeX manuscripts.
 
 ```
 ai-proctoring-ml/
-├── django_backend/              # The Web Application (Django 4.2)
-│   ├── exams/                   # App handling test logic and problem sets
-│   ├── users/                   # App handling Auth and Custom Profiles
+├── react_frontend/              # Modern React client (Vite SPA + Tailwind)
+│   ├── src/
+│   │   ├── components/          # PreFlightCheck, FacultyDashboard, Modal, etc.
+│   │   ├── pages/               # ExamArena (Code IDE, MCQ Quiz, Essay Uploader)
+│   │   └── App.jsx              
+│   └── index.html               
+│
+├── django_backend/              # Django 4.2 Web Server
+│   ├── exams/                   # Grading system, Sandbox Compilers, SSE alerts
+│   │   └── views.py             # execute_code (with RCE Protection Shield)
+│   ├── users/                   # Registration, Onboarding Profile MFA
 │   ├── services/
-│   │   └── ml_adapter.py        # 🌉 The Bridge connecting Django API to the ML Module
-│   ├── manage.py                
-│   └── (templates, static, db)  # Vanilla frontend assets
+│   │   └── ml_adapter.py        # 🌉 Bridge connecting Django views to the ML Engine
+│   └── manage.py                
 │
 ├── proctoring_ml_module/        # System Intelligence Root
 │   ├── api/                     
-│   │   └── proctoring_interface.py # External facing interface 
-│   ├── engines/                 # The Executable Logic classes that wrap Torch models
-│   │   ├── proctoring_engine.py # 🧠 System Coordinator
-│   │   ├── uc1_engine.py        # Similarity Tracker
-│   │   ├── uc2_engine.py        # Instability RNN
-│   │   ├── uc3_engine.py        # Presence RNN
-│   │   ├── uc4_engine.py        # Drift RNN
-│   │   └── uc5_engine.py        # Fusion GRU
-│   ├── models/                  # PyTorch definition specifics
-│   │   ├── architectures.py     # nn.Module definitions for GAM, HGDM, LDD, etc.
-│   │   └── *.pth                # Saved serialized weight state_dicts
-│   └── config.yaml              # Device context and hard threshold settings
+│   │   └── proctoring_interface.py # Core Adapter API
+│   ├── engines/                 # Wrappers for Torch models
+│   │   ├── proctoring_engine.py # 🧠 Core Coordinator class
+│   │   ├── uc1_engine.py        # Cosine Similarity tracker
+│   │   ├── uc2_engine.py        # Instability LSTM
+│   │   ├── uc3_engine.py        # Presence BiLSTM
+│   │   ├── uc4_engine.py        # Long-Term Drift BiLSTM
+│   │   └── uc5_engine.py        # Gated Recurrent Fusion GRU
+│   ├── models/                  # PyTorch model definitions & weight files
+│   │   ├── architectures.py     # nn.Module layers for GAM, HGDM, LDD, etc.
+│   │   └── *.pth                # Serialized weight parameters (.pth)
+│   └── config.yaml              
 │
-├── README.md                    # You are here
-└── journal_paper.tex            # Full academic manuscript documentation
+├── ml/                          # Model generation & training scripts
+│   ├── train_uc1_resnet.py      
+│   ├── train_uc2_lstm.py        
+│   ├── train_uc4_drift.py       
+│   └── uc5_risk_fusion/         # GRU training & generator.py scripts
+│
+├── manuscripts/                 # LaTeX documents
+│   ├── research_paper.tex       # IEEE conference manuscript (6-signals)
+│   ├── research_paper.pdf       # Compiled conference PDF
+│   └── figures/                 
+│
+├── scripts/                     # Figure & test validation utilities
+├── SETUP.md                     # Development environment installation
+├── PROJECT_CONTEXT.md           # Objectives, features & funding mappings
+└── README.md                    # You are here
 ```
 
 ---
 
-## 10. Installation, Setup & Deployment
+## 12. Installation, Setup & Deployment
 
-### Dependencies
-* **OS:** Linux or macOS (Windows WSL2 supported via careful compiler pathing).
-* **Python:** Strictly 3.10+ (Tested extensively on Python 3.10.12).
-* **Hardware:** For standard 5FPS web deployment, any modern x86/ARM64 CPU is sufficient. GPU (CUDA/MPS) wildly accelerates batching during training.
+See [SETUP.md](./SETUP.md) for full setup instructions. Below is a quick-start guide:
 
-### Step 1: Clone & Env
+### Step 1: Virtual Env
 ```bash
-git clone https://github.com/shyamsaran348/ai-proctoring-ml.git
-cd ai-proctoring-ml
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-### Step 2: Install ML Packages
-Due to the dependency mismatch of older OpenCV bindings and newer PyTorch arrays, install explicitly:
+### Step 2: Dependencies
 ```bash
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-pip install opencv-python-headless numpy pandas PyYAML django djangorestframework
+pip install opencv-python-headless numpy pandas PyYAML django djangorestframework django-cors-headers python-dotenv
 ```
 
-### Step 3: Run the Verification Suite
-Before booting the live servers, verify the ML modules and concurrency locks:
-```bash
-# 1. Verify Core Inference Pipelines
-PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/django_backend python3 scripts/test_pipeline.py
-
-# 2. Verify Concurrency Throttling Locks
-PYTHONPATH=$PYTHONPATH:$(pwd):$(pwd)/django_backend python3 scripts/concurrency_stress_test.py
-```
-
-### Step 4: Run the Standard Django Server
+### Step 3: Server Start
 ```bash
 cd django_backend
-python manage.py makemigrations
 python manage.py migrate
-python manage.py createsuperuser  # Follow prompts to build an admin
+python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Navigate to `http://localhost:8000/`. Ensure your browser is running standard HTTP on localhost to accept Webcam permission requests gracefully.
-
 ---
 
-## 11. API Documentation (For Developers)
+## 13. API Documentation (For Developers)
 
 Accessing the AI engine completely headless requires interacting with `ProctoringEngine` directly.
 
-### Initializing the Core Headless Engine
 ```python
 from proctoring_ml_module.engines.proctoring_engine import ProctoringEngine
 import cv2
 
-# Initialize (loads 25 million params into RAM/VRAM)
+# Initialize (loads 25 million params into RAM)
 engine = ProctoringEngine()
 
-# 1. Start the Session and lock the embedding
-enrollment_frame = cv2.imread("student_verify_image.jpg")
-engine.start_session(enrollment_frame)
-```
+# Start session and lock enrollment face
+ref_img = cv2.imread("student_verify_image.jpg")
+engine.start_session(ref_img)
 
-### Submitting Frames for Active Inference
-```python
-# During the exam
-live_frame = cv2.imread("current_webcam_tick.jpg")
-
-# External computer vision extraction vectors
-uc3_vector = get_headpose_vector(live_frame) # shape (6,)
-gaze_vector = get_gaze_vector(live_frame)     # shape (6,)
-decibels = get_mic_decibels()                 # float
-
-# Execute Forward Pass
+# Process active ticks
 results = engine.process_frame(
-   frame_input=live_frame,
-   uc3_features=uc3_vector,
-   gaze_features=gaze_vector,
-   audio_features=decibels
+   frame_input=cv2.imread("current_webcam_tick.jpg"),
+   uc3_features=get_headpose_vector(img),
+   gaze_features=get_gaze_vector(img),
+   audio_features=get_mic_decibels()
 )
-
 print(f"Current Session Risk: {results['risk'] * 100:.2f}% | Uncertainty: {results['uncertainty']:.4f}")
 ```
 
 ---
 
-## 12. Ethical Considerations & Bias Mitigation
+## 14. Ethical Considerations & Bias Mitigation
 
 Deploying automated machine learning to grade extreme-stakes behavioral metrics opens significant ethical frontiers.
 
@@ -418,4 +429,4 @@ Deploying automated machine learning to grade extreme-stakes behavioral metrics 
 The primary ResNet-50 identity mechanism acts on *relative feature magnitude calculations* (cosine similarities between a user and their own enrollment). We do not classify abstract characteristics. Nonetheless, feature extractors trained on largely western datasets (like ImageNet) often demonstrate reduced variance mapping for darker skin tones. The temporal models partially smooth over these baseline similarities, but systemic bias may remain latent in the $e_0$ vector generation step.
 
 ### Human-In-The-Loop Principle
-All algorithmic processing explicitly forbids **automated disqualification**. The system calculates a continuous $\rho_t$ and produces a temporal attribution signal mapping (revealing whether Drift, Gaze, or Instability caused the flag). The ultimate decision of academic misconduct remains 100% manually adjudicated by an human instructor investigating the flagged timestamps.
+All algorithmic processing explicitly forbids **automated disqualification**. The system calculates a continuous $\rho_t$ and produces a temporal attribution signal mapping (revealing whether Drift, Gaze, or Instability caused the flag). The ultimate decision of academic misconduct remains 100% manually adjudicated by a human instructor investigating the flagged timestamps.
