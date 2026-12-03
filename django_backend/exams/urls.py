@@ -42,5 +42,6 @@ urlpatterns = [
     path('health-check/', views.health_check, name='api_health_check'),
     path('users/', views.list_users, name='api_users'),
     path('proctoring_records/', views.list_proctoring_records, name='api_proctoring_records'),
+    path('active_sessions/', views.list_active_sessions, name='api_active_sessions'),
 ]
 

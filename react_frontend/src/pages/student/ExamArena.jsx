@@ -12,6 +12,10 @@ import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, Boo
 import { useToast } from '../../context/ToastContext';
 import ConfirmModal from '../../components/exam/ConfirmModal';
 
+// Backend counters (ExamSession.tab_switches / copy_paste_attempts / right_click_attempts)
+// key on these event names.
+const EVENT_TYPE_MAP = { TAB_SWITCH: 'tab_switch', CLIPBOARD_ACCESS: 'copy_paste', RIGHT_CLICK: 'right_click' };
+
 export default function ExamArena() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
@@ -53,8 +57,17 @@ export default function ExamArena() {
     setLockReason(reason);
   }, []);
 
+  const lastViolationAt = useRef({});
+
   const reportViolation = useCallback(async (type) => {
     if (!sessionId) return;
+    // A single focus loss fires several browser events (blur + visibilitychange);
+    // count each kind at most once per 2 s, and treat blur right after a tab switch as the same incident.
+    const now = Date.now();
+    const seen = lastViolationAt.current;
+    if (now - (seen[type] || 0) < 2000) return;
+    if (type === 'WINDOW_BLUR' && (document.hidden || now - (seen.TAB_SWITCH || 0) < 2000)) return;
+    seen[type] = now;
     console.log(`Security Protocol Violation: ${type}`);
     setSecurityLogs(prev => [{
       id: Date.now(),
@@ -67,7 +80,7 @@ export default function ExamArena() {
       // Browser-level security events are logged on the exam session
       // (ExamSession.suspicious_activities + counters), not the ML frame stream.
       await api.post(`/sessions/${sessionId}/event/`, {
-        type: type.toLowerCase(),
+        type: EVENT_TYPE_MAP[type] || type.toLowerCase(),
         description: `${type} at ${new Date().toISOString()}`
       });
     } catch (err) {
@@ -101,7 +114,9 @@ export default function ExamArena() {
 
   const handleRiskUpdate = useCallback((data) => {
     setRiskData(data);
-    setCameraConnected(true);
+    // is_active === false means the server has no live proctoring engine for this
+    // session (e.g. it restarted) -- frames are not being analysed.
+    setCameraConnected(data.components?.is_active !== false);
     if (data.last_command && data.last_command !== 'NONE') {
       processCommand(data.last_command);
     }
@@ -110,7 +125,8 @@ export default function ExamArena() {
   const handleCameraError = useCallback((errMsg) => {
     setCameraConnected(false);
     console.error(errMsg);
-  }, []);
+    reportViolation('CAMERA_UNAVAILABLE');
+  }, [reportViolation]);
 
   const handleBiometricComplete = useCallback(async () => {
     setIsVerified(true);
@@ -127,7 +143,8 @@ export default function ExamArena() {
           return;
         }
         setSessionData(res.data);
-        setTimeLeft(res.data.time_remaining || 3600);
+        // Server-side countdown, so reloading the page cannot restart the clock
+        setTimeLeft(typeof res.data.seconds_left === 'number' ? res.data.seconds_left : (res.data.time_remaining || 3600));
         
         const hasProblems = (res.data.problems && res.data.problems.length > 0) || !!res.data.problem;
         if (res.data.contest_type === 'mcq') {
@@ -236,7 +253,9 @@ export default function ExamArena() {
       }
     };
     const handleBlur = () => {
-      reportViolation('WINDOW_BLUR');
+      // Blur usually fires just before visibilitychange; wait briefly so a tab switch
+      // is recorded once (as TAB_SWITCH) rather than twice.
+      setTimeout(() => reportViolation('WINDOW_BLUR'), 300);
     };
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
@@ -557,6 +576,7 @@ export default function ExamArena() {
                          Multiple Choice Quiz
                       </button>
                    )}
+                   {sessionData?.contest_type === 'hybrid' && (
                    <button 
                       onClick={() => setActiveWorkspaceTab('essay')}
                       className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
@@ -567,6 +587,7 @@ export default function ExamArena() {
                    >
                       Subjective Upload & AI Rubric
                    </button>
+                   )}
                 </div>
              )}
 

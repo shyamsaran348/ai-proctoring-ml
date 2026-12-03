@@ -21,6 +21,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     fullscreen: { status: 'idle' }
   });
   const [error, setError] = useState(null);
+  const [agreed, setAgreed] = useState(false);
 
   // Step 0: Network Check
   useEffect(() => {
@@ -58,8 +59,9 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
       screen: { status: 'loading' }
     }));
     
-    // Check multiple displays (Window Management isExtended heuristic)
-    const hasMultipleDisplays = window.screen && (window.screen.isExtended === true || window.screen.width > 2560);
+    // Multiple displays: `screen.isExtended` (Window Management API, Chromium) is the only
+    // reliable signal. A width threshold would wrongly reject single 4K / ultrawide monitors.
+    const hasMultipleDisplays = window.screen?.isExtended === true;
     if (hasMultipleDisplays) {
       setChecks(prev => ({ 
         ...prev, 
@@ -209,8 +211,8 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                 </button>
                 <button 
                   onClick={() => setCurrentStep(2)}
-                  disabled={checks.camera.status !== 'success'}
-                  className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg"
+                  disabled={checks.camera.status !== 'success' || checks.screen.status !== 'success'}
+                  className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Initialize Rules <ChevronRight size={20} />
                 </button>
@@ -239,7 +241,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
               </div>
 
               <div className="flex items-start gap-3 mb-8 bg-slate-50 p-4 rounded-xl">
-                <input type="checkbox" id="agree" className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+                <input type="checkbox" id="agree" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
                 <label htmlFor="agree" className="text-xs font-bold text-slate-600 leading-tight cursor-pointer">
                   I understand that my biometric hash will be processed to maintain academic integrity and I agree to the protocol.
                 </label>
@@ -247,7 +249,8 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
 
               <button 
                 onClick={() => setCurrentStep(3)}
-                className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg mt-auto"
+                disabled={!agreed}
+                className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg mt-auto disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Begin Biometric Match <ChevronRight size={20} />
               </button>

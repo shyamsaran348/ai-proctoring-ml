@@ -25,6 +25,8 @@ export default function ExamDesigner({ contestId, onClose }) {
   const [isSaving, setIsSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [bankSearch, setBankSearch] = useState('');
+  const matchesSearch = (text) => (text || '').toLowerCase().includes(bankSearch.trim().toLowerCase());
   const { toast } = useToast();
 
   const handleFileUpload = async (e) => {
@@ -243,13 +245,15 @@ export default function ExamDesigner({ contestId, onClose }) {
                    <input 
                       type="text" 
                       placeholder="Search question bank..."
+                      value={bankSearch}
+                      onChange={(e) => setBankSearch(e.target.value)}
                       className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-[11px] font-bold uppercase tracking-widest focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none"
                    />
                 </div>
 
                 <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-2">
                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mb-4">Coding Protocols</p>
-                   {available.problems.map(p => (
+                   {available.problems.filter(p => matchesSearch(p.title)).map(p => (
                       <div key={p.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md transition-all flex items-center justify-between">
                          <div>
                             <p className="text-xs font-black text-slate-800 uppercase tracking-tight">{p.title}</p>
@@ -262,7 +266,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                    ))}
 
                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mt-8 mb-4">MCQ Artifacts</p>
-                   {available.mcqs.map(m => (
+                   {available.mcqs.filter(m => matchesSearch(m.question_text)).map(m => (
                       <div key={m.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md transition-all flex items-center justify-between">
                          <div className="flex-1 pr-4">
                             <p className="text-xs font-black text-slate-800 uppercase tracking-tight line-clamp-2">{m.question_text}</p>

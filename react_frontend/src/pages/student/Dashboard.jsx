@@ -31,7 +31,7 @@ export default function Dashboard() {
   const [stats, setStats] = useState({
     total: 0,
     completed: 0,
-    integrity: "98%"
+    inProgress: 0
   });
 
   // A student's own attempt status takes precedence over the contest's global status.
@@ -56,11 +56,11 @@ export default function Dashboard() {
        
        // Calculate basic stats
        const comp = res.data.filter(e => e.my_status === 'completed' || e.status === 'completed').length;
-       setStats(prev => ({
-         ...prev,
+       setStats({
          total: res.data.length,
-         completed: comp
-       }));
+         completed: comp,
+         inProgress: res.data.filter(e => e.my_status === 'active').length
+       });
     } catch {
        setError("Failed to load assessments from server.");
     } finally {
@@ -135,12 +135,10 @@ export default function Dashboard() {
               
               <div className="relative">
                  <h3 className="text-[10px] font-black uppercase text-indigo-400 tracking-widest mb-4 flex items-center gap-2">
-                    <Activity size={14} /> System Integrity
+                    <Activity size={14} /> In Progress
                  </h3>
-                 <p className="text-5xl font-black mb-2">{stats.integrity}</p>
-                 <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                    <div className="bg-emerald-500 h-full w-[98%] shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
-                 </div>
+                 <p className="text-5xl font-black mb-1">{stats.inProgress}</p>
+                 <p className="text-xs font-bold text-slate-500 uppercase">Started, not yet submitted</p>
               </div>
               
               <div className="relative border-l border-slate-800 pl-8">
@@ -238,6 +236,10 @@ export default function Dashboard() {
                       >
                         <Trophy size={14} className="text-indigo-400" /> Inspect AI Grading
                       </button>
+                    ) : exam.status !== 'active' ? (
+                      <div className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest bg-slate-100 text-slate-400 text-center">
+                        Exam closed by faculty
+                      </div>
                     ) : (
                       <button
                         onClick={() => checkAndStartExam(exam.id)}

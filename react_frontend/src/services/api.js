@@ -62,7 +62,12 @@ apiForm.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    // DRF's SessionAuthentication returns 403 "Authentication credentials were not provided."
+    // (not 401) when the session cookie has expired, so treat that as logged-out too.
+    const status = error.response?.status;
+    const detail = String(error.response?.data?.detail || '');
+    const isLoggedOut = status === 401 || (status === 403 && detail.includes('credentials were not provided'));
+    if (isLoggedOut && !String(error.config?.url || '').includes('/auth/session-check/')) {
       if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/register')) {
         // Only force redirect if we aren't already on an auth page, otherwise let the auth page handle the 401 logic
         window.location.href = '/login';

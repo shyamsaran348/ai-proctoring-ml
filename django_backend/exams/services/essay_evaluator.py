@@ -123,7 +123,7 @@ Do not return any markdown formatting outside of the JSON object. Output raw JSO
 """
 
     # 4. Invoke Gemini API
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-1.5-flash"))
     try:
         response = model.generate_content(
             [doc_part, prompt],
@@ -131,8 +131,9 @@ Do not return any markdown formatting outside of the JSON object. Output raw JSO
         )
         result_dict = json.loads(response.text)
         # Ensure required keys exist
-        if 'llm_score' not in result_dict:
-            result_dict['llm_score'] = 75
+        if not isinstance(result_dict.get('llm_score'), (int, float)):
+            # Never substitute a default grade; the caller marks it for faculty review.
+            raise ValueError("Gemini response did not include a numeric llm_score.")
         if 'rubrics_eval' not in result_dict:
             result_dict['rubrics_eval'] = {}
         return result_dict

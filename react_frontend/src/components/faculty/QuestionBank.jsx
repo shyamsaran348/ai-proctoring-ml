@@ -1,27 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  Search, 
-  Filter, 
-  Code, 
-  ListOrdered, 
-  ChevronRight, 
-  Cpu, 
-  ShieldCheck,
-  Zap,
-  LayoutGrid,
-  MoreVertical
-} from 'lucide-react';
+import { Plus, Trash2, Edit3, Search, Code, ListOrdered, Cpu, Zap, LayoutGrid } from 'lucide-react';
 import api from '../../services/api';
 import QuestionEditor from './QuestionEditor';
+import { useToast } from '../../context/ToastContext';
 
 export default function QuestionBank() {
   const [questions, setQuestions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [tab, setTab] = useState('coding'); // coding, mcq
   const [search, setSearch] = useState('');
+  const { toast } = useToast();
   
   // Editor state
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -42,6 +30,19 @@ export default function QuestionBank() {
       setQuestions([]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleDelete = async (q) => {
+    const label = q.title || q.question_text || `#${q.id}`;
+    if (!window.confirm(`Delete "${String(label).slice(0, 80)}"? This cannot be undone.`)) return;
+    try {
+      await api.delete(`${tab === 'coding' ? '/problems/' : '/mcqs/'}${q.id}/`);
+      toast.success('Question deleted.');
+      fetchResources();
+    } catch (err) {
+      // 409 = students have already answered it (deleting would erase their grades)
+      toast.error(err.response?.data?.error || err.response?.data?.detail || 'Delete failed.');
     }
   };
 
@@ -102,9 +103,6 @@ export default function QuestionBank() {
                <button onClick={handleNew} className="btn-primary flex items-center gap-2 text-[10px] px-6 py-3">
                   <Plus size={16} /> New {tab === 'coding' ? 'Problem' : 'MCQ'}
                </button>
-               <button className="p-3 bg-slate-50 text-slate-500 rounded-2xl hover:bg-slate-100 transition-colors">
-                  <Filter size={20} />
-               </button>
             </div>
         </div>
 
@@ -128,11 +126,8 @@ export default function QuestionBank() {
                              >
                                 <Edit3 size={16} />
                              </button>
-                             <button className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all">
+                             <button onClick={() => handleDelete(q)} title="Delete" className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all">
                                 <Trash2 size={16} />
-                             </button>
-                             <button className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-all">
-                                <MoreVertical size={16} />
                              </button>
                           </div>
                        </div>

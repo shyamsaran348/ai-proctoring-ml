@@ -202,6 +202,9 @@ class ExamSessionSerializer(serializers.ModelSerializer):
     problems = serializers.SerializerMethodField(read_only=True)
     contest_type = serializers.CharField(source='contest.contest_type', read_only=True, default='coding')
     contest_title = serializers.CharField(source='contest.title', read_only=True, default=None)
+    # Server-computed countdown: `time_remaining` holds the allotted duration and is never
+    # decremented, so the clock is derived from start_time to survive page reloads.
+    seconds_left = serializers.SerializerMethodField(read_only=True)
     mcqs = serializers.SerializerMethodField(read_only=True)
     descriptive_questions = serializers.SerializerMethodField(read_only=True)
 
@@ -209,13 +212,23 @@ class ExamSessionSerializer(serializers.ModelSerializer):
         model = ExamSession
         fields = [
             'id', 'session_id', 'problem', 'problem_id', 'contest_id', 'problems', 'start_time', 'end_time',
-            'time_remaining', 'status', 'is_submitted', 'contest_type', 'contest_title', 'mcqs', 'descriptive_questions'
+            'time_remaining', 'seconds_left', 'status', 'is_submitted', 'contest_type', 'contest_title', 'mcqs', 'descriptive_questions'
         ]
         read_only_fields = ['id', 'session_id', 'start_time', 'end_time', 'status', 'is_submitted']
 
+    def get_seconds_left(self, obj):
+        from django.utils import timezone as dj_tz
+        allotted = int(obj.time_remaining or 0)
+        if not obj.start_time:
+            return allotted
+        elapsed = (dj_tz.now() - obj.start_time).total_seconds()
+        return max(0, int(allotted - elapsed))
+
     def get_problems(self, obj):
         if obj.contest:
-            return [{'id': p.id, 'title': p.title} for p in obj.contest.problems.all()]
+            # Keep the order configured in the exam designer (ContestProblem.order)
+            ordered = obj.contest.problems.order_by('contestproblem__order', 'id')
+            return [{'id': p.id, 'title': p.title} for p in ordered]
         return []
 
     def get_mcqs(self, obj):

@@ -399,14 +399,23 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                  <FileText size={24} />
                               </div>
                               <div className="min-w-0 flex-1">
-                                 <p className="text-xs font-black text-slate-900 truncate">Handwritten Scan Script</p>
+                                 <p className="text-xs font-black text-slate-900 truncate">
+                                    Answer Script · {essay.evaluation_rubric?.status === 'pending_review'
+                                      ? <span className="text-amber-600">Needs manual grading</span>
+                                      : essay.evaluation_rubric?.status === 'faculty_graded'
+                                        ? <span className="text-emerald-600">Faculty graded</span>
+                                        : <span className="text-indigo-600">AI graded</span>}
+                                 </p>
+                                 {essay.evaluation_rubric?.grader_error && (
+                                    <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-2">AI grader: {essay.evaluation_rubric.grader_error}</p>
+                                 )}
                                  <a 
                                     href={essay.pdf_file_url} 
                                     target="_blank" 
                                     rel="noopener noreferrer" 
                                     className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 truncate block mt-0.5"
                                  >
-                                    View S3 PDF Object →
+                                    Open answer script →
                                  </a>
                               </div>
                            </div>

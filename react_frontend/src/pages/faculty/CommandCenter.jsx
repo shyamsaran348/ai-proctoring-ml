@@ -1,25 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
-import { 
-  ShieldAlert, 
-  LayoutDashboard, 
-  BookOpen, 
-  Database, 
-  Settings, 
-  LogOut,
-  Activity,
-  UserCheck,
-  FileWarning,
-  Plus,
-  Radar
-} from 'lucide-react';
+import { LayoutDashboard, BookOpen, Database, LogOut, Activity, UserCheck, FileWarning, Radar } from 'lucide-react';
 import LiveAlertStream from '../../components/faculty/LiveAlertStream';
 import ViolationGallery from '../../components/faculty/ViolationGallery';
 import AssessmentVault from '../../components/faculty/AssessmentVault';
 import QuestionBank from '../../components/faculty/QuestionBank';
 import SessionDeepDive from '../../components/faculty/SessionDeepDive';
 import ExamDesigner from '../../components/faculty/ExamDesigner';
+import LiveSessions from '../../components/faculty/LiveSessions';
 
 export default function CommandCenter() {
   const { user, logout } = useAuth();
@@ -83,6 +72,7 @@ export default function CommandCenter() {
                     </div>
                   ))}
                </div>
+               <LiveSessions onDeepDive={setSelectedSession} />
                <div className="flex-1 min-h-0 bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden flex flex-col">
                   <ViolationGallery onDeepDive={setSelectedSession} />
                </div>
@@ -135,10 +125,7 @@ export default function CommandCenter() {
                active={activeTab === 'repository'} 
                onClick={() => setActiveTab('repository')} 
             />
-            <div className="pt-8 pb-4">
-               <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] px-4">System Settings</p>
-            </div>
-            <NavItem icon={Settings} label="Core Configuration" />
+
          </nav>
 
          <div className="mt-auto pt-8 border-t border-slate-100">
@@ -162,15 +149,6 @@ export default function CommandCenter() {
       <main className="flex-1 p-10 h-screen overflow-hidden flex flex-col relative bg-slate-50">
          {renderContent()}
 
-         {/* Interstitial Search/Action Bar */}
-         <div className="fixed bottom-10 right-10 flex gap-4 animate-in slide-in-from-bottom-8 duration-1000">
-            <button className="w-14 h-14 bg-slate-900 text-white rounded-2xl shadow-2xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all group relative">
-               <Plus size={28} />
-               <div className="absolute right-full mr-4 px-3 py-1.5 bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-xl border border-white/10 backdrop-blur-sm">
-                  Rapid Resource Injection
-               </div>
-            </button>
-         </div>
       </main>
 
       {/* Modals & Overlays */}

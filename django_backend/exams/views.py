@@ -39,6 +39,22 @@ class NoCSRFSessionAuthentication(SessionAuthentication):
     def enforce_csrf(self, request):
         return  # Skip CSRF enforcement
 
+from rest_framework.permissions import BasePermission, SAFE_METHODS
+
+
+class IsStaffOrReadOnly(BasePermission):
+    """
+    Reads are open; writes require a faculty (staff) account. A viewset can list
+    `student_write_actions` (e.g. 'start_exam') that any caller may POST to.
+    """
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        if getattr(view, 'action', None) in getattr(view, 'student_write_actions', ()):
+            return True
+        return bool(request.user and request.user.is_authenticated and request.user.is_staff)
+
+
 from .models import Problem, TestCase, ExamSession, Submission, TestResult, Language, ProctoringRecord, MCQQuestion, MCQSubmission, Contest, EssaySubmission
 
 
@@ -693,6 +709,45 @@ def list_proctoring_records(request):
     return Response(data)
 
 
+@api_view(['GET'])
+def list_active_sessions(request):
+    """Faculty-only overview of in-progress exam sessions with live proctoring state."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return Response({'error': 'Unauthorized'}, status=403)
+    now = time.time()
+    sessions = (
+        ExamSession.objects.filter(status='active', student__isnull=False)
+        .select_related('student', 'contest')
+        .order_by('-start_time')[:200]
+    )
+    data = []
+    for sess in sessions:
+        proctor = PROCTORING_INSTANCES.get(sess.session_id)
+        live = proctor.latest_status if proctor else {}
+        last_update = live.get('last_update') if proctor else None
+        elapsed = (timezone.now() - sess.start_time).total_seconds() if sess.start_time else 0
+        violation = live.get('violation_type')
+        seconds_left = max(0, int((sess.time_remaining or 0) - elapsed))
+        is_live = bool(proctor and last_update and now - last_update < 10)
+        if seconds_left == 0 and not is_live:
+            continue  # time expired and nothing streaming: abandoned session, not "in progress"
+        data.append({
+            'session_id': sess.session_id,
+            'student': sess.student.username,
+            'contest': sess.contest.title if sess.contest else None,
+            'started_at': sess.start_time.isoformat() if sess.start_time else None,
+            'seconds_left': seconds_left,
+            'proctoring': bool(proctor),
+            # "live" = a frame was analysed within the last 10 s
+            'live': is_live,
+            'risk': float(live.get('risk_score', 0.0)) if proctor else None,
+            'violation': violation if violation and violation != 'SAFE' else None,
+            'tab_switches': sess.tab_switches,
+            'copy_paste_attempts': sess.copy_paste_attempts,
+        })
+    return Response(data)
+
+
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -706,8 +761,16 @@ class ProblemViewSet(viewsets.ModelViewSet):
 
     queryset = Problem.objects.all()
     serializer_class = ProblemSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsStaffOrReadOnly]
+    student_write_actions = ('start_exam',)
     authentication_classes = [NoCSRFSessionAuthentication]
+
+    def destroy(self, request, *args, **kwargs):
+        problem = self.get_object()
+        # Deleting cascades to student submissions/grades; refuse once anyone has answered.
+        if problem.submissions.exists():
+            return Response({'error': 'This problem has student submissions and cannot be deleted.'}, status=409)
+        return super().destroy(request, *args, **kwargs)
 
     def get_queryset(self):
         if self.request.user.is_staff:
@@ -800,7 +863,23 @@ class ProblemViewSet(viewsets.ModelViewSet):
 class MCQQuestionViewSet(viewsets.ModelViewSet):
     queryset = MCQQuestion.objects.all()
     serializer_class = MCQQuestionSerializer
-    permission_classes = [AllowAny] # Enforce staff checks in create/update
+    permission_classes = [IsStaffOrReadOnly]
+
+    def destroy(self, request, *args, **kwargs):
+        mcq = self.get_object()
+        from .models import MCQSubmission
+        # Deleting cascades to students' recorded answers; refuse once anyone has answered.
+        if MCQSubmission.objects.filter(question=mcq).exists():
+            return Response({'error': 'Students have answered this question; it cannot be deleted.'}, status=409)
+        return super().destroy(request, *args, **kwargs)
+
+    def get_serializer_class(self):
+        # Only faculty may see `correct_option`; students get the answer-free serializer.
+        user = self.request.user
+        if user and user.is_authenticated and user.is_staff:
+            return MCQQuestionSerializer
+        from .serializers import MCQQuestionClientSerializer
+        return MCQQuestionClientSerializer
     authentication_classes = [NoCSRFSessionAuthentication]
 
     def get_queryset(self):
@@ -813,7 +892,8 @@ class MCQQuestionViewSet(viewsets.ModelViewSet):
 class ContestViewSet(viewsets.ModelViewSet):
     queryset = Contest.objects.all()
     serializer_class = ContestSerializer
-    permission_classes = [AllowAny] # In production, restrict to staff/creator
+    permission_classes = [IsStaffOrReadOnly]
+    student_write_actions = ('start_exam',)
     authentication_classes = [NoCSRFSessionAuthentication]
 
     def get_queryset(self):
@@ -832,9 +912,11 @@ class ContestViewSet(viewsets.ModelViewSet):
             
         # Standard students: return active contests they are participant in OR public contests
         from django.db.models import Q
+        # Open exams the student may take, plus any exam they have already attempted
+        # (so closed exams stay reachable for viewing their results).
         return Contest.objects.filter(
-            Q(participants__user=user) | Q(visibility='public'),
-            status='active'
+            (Q(status='active') & (Q(participants__user=user) | Q(visibility='public')))
+            | Q(exam_sessions__student=user)
         ).distinct().order_by('-start_time')
 
     def get_serializer_context(self):
@@ -848,6 +930,13 @@ class ContestViewSet(viewsets.ModelViewSet):
                 user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
         context['viewer'] = user
         return context
+
+    def destroy(self, request, *args, **kwargs):
+        contest = self.get_object()
+        # Contest deletion cascades to every exam session, submission and grade in it.
+        if contest.exam_sessions.exists():
+            return Response({'error': 'This exam has student sessions. Close it instead of deleting it.'}, status=409)
+        return super().destroy(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         if not self.request.user.is_authenticated or not self.request.user.is_staff:
@@ -927,6 +1016,9 @@ class ContestViewSet(viewsets.ModelViewSet):
         if not user:
             return Response({'error': f'Student "{student_id}" not found'}, status=status.HTTP_404_NOT_FOUND)
             
+        if contest.status != 'active':
+            return Response({'error': 'This exam is closed.'}, status=status.HTTP_403_FORBIDDEN)
+
         # Enrollment Gate
         if contest.visibility in ['invite_only', 'private']:
             is_enrolled = contest.participants.filter(user=user, is_active=True).exists()
@@ -1149,6 +1241,36 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
     lookup_field = 'session_id'
 
     permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = ExamSession.objects.all()
+        if user and user.is_authenticated and not user.is_staff:
+            # A logged-in student can only reach their own sessions (or unassigned ones,
+            # which are claimed during identity verification).
+            from django.db.models import Q
+            qs = qs.filter(Q(student=user) | Q(student__isnull=True))
+        # NOTE: anonymous access is still allowed for scripted tests
+        # (scripts/verify_sentinel_prime.py); see manuscripts/PAPER_CODE_AUDIT.md follow-ups.
+        return qs
+
+    def list(self, request, *args, **kwargs):
+        if not (request.user.is_authenticated and request.user.is_staff):
+            return Response({'error': 'Unauthorized'}, status=403)
+        return super().list(request, *args, **kwargs)
+
+    def _staff_only(self, request):
+        return None if (request.user.is_authenticated and request.user.is_staff) else \
+            Response({'error': 'Unauthorized'}, status=403)
+
+    def update(self, request, *args, **kwargs):
+        return self._staff_only(request) or super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        return self._staff_only(request) or super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        return self._staff_only(request) or super().destroy(request, *args, **kwargs)
     authentication_classes = [NoCSRFSessionAuthentication]
     lookup_field = 'session_id'  # <-- crucial
 
@@ -1606,6 +1728,14 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             except MCQQuestion.DoesNotExist:
                 continue
 
+        # Recompute from *all* saved answers: the quiz autosaves one answer per request,
+        # so using only this request's total would overwrite the score with the marks
+        # of the last clicked question.
+        total_score = sum(
+            sub.question.marks
+            for sub in session.mcq_submissions.select_related('question').all()
+            if sub.is_correct
+        )
         session.marks_obtained = total_score
         session.save(update_fields=['marks_obtained'])
 
@@ -1652,24 +1782,53 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             llm_score = request.data.get('llm_score', essay.llm_score)
             evaluation_rubric = request.data.get('evaluation_rubric', essay.evaluation_rubric)
             
+            if not request.user.is_authenticated or not request.user.is_staff:
+                return Response({'error': 'Only faculty can change essay grades.'}, status=403)
             essay.llm_score = llm_score
+            if isinstance(evaluation_rubric, dict):
+                evaluation_rubric = {**evaluation_rubric, 'status': 'faculty_graded'}
             essay.evaluation_rubric = evaluation_rubric
             essay.save(update_fields=['llm_score', 'evaluation_rubric'])
             
             serializer = EssaySubmissionSerializer(essay)
             return Response(serializer.data)
 
-        # POST logic
-        file_url = request.data.get('pdf_file_url')
-        if not file_url:
-            return Response({'error': 'pdf_file_url is required'}, status=400)
-            
-        student_obj = session.student if session.student else (request.user if request.user.is_authenticated else None)
-        if not student_obj:
-            student_obj = session.student
-            
+        # POST logic: the answer script is uploaded as multipart `file` (preferred).
+        # `pdf_file_url` is still accepted for an already-hosted document.
+        student_obj = session.student or (request.user if request.user.is_authenticated else None)
         if not student_obj:
             return Response({'error': 'No authenticated student linked to session'}, status=400)
+        if session.status == 'completed':
+            return Response({'error': 'This session has already been submitted.'}, status=400)
+
+        upload = request.FILES.get('file')
+        grading_source = None
+        if upload is not None:
+            allowed_ext = {'.pdf', '.png', '.jpg', '.jpeg'}
+            ext = os.path.splitext(upload.name)[1].lower()
+            if ext not in allowed_ext:
+                return Response({'error': 'Upload a PDF, PNG or JPEG answer script.'}, status=400)
+            if upload.size > 10 * 1024 * 1024:
+                return Response({'error': 'Answer script must be 10 MB or smaller.'}, status=400)
+
+            from django.utils.text import get_valid_filename
+            rel_dir = os.path.join('essays', student_obj.username, str(session.session_id))
+            abs_dir = os.path.join(settings.MEDIA_ROOT, rel_dir)
+            os.makedirs(abs_dir, exist_ok=True)
+            safe_name = f"{int(time.time())}_{get_valid_filename(os.path.basename(upload.name))}"
+            abs_path = os.path.join(abs_dir, safe_name)
+            with open(abs_path, 'wb') as dest:
+                for chunk in upload.chunks():
+                    dest.write(chunk)
+            grading_source = abs_path
+            file_url = request.build_absolute_uri(f"{settings.MEDIA_URL}{rel_dir}/{safe_name}".replace(os.sep, '/'))
+            if not file_url.startswith('http'):
+                file_url = '/' + file_url.lstrip('/')
+        else:
+            file_url = request.data.get('pdf_file_url')
+            if not file_url:
+                return Response({'error': 'Attach the answer script as `file`.'}, status=400)
+            grading_source = file_url
 
         # Get descriptive questions list if it's descriptive/hybrid
         descriptive_questions = []
@@ -1681,37 +1840,26 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                     'model_answer': dq.model_answer
                 })
 
-        # Try to execute real LLM evaluation using essay_evaluator
+        # AI grading. If it cannot run (no GEMINI_API_KEY, API error, unparsable reply),
+        # the script is kept and marked for manual review -- a score is never invented.
         try:
             from exams.services.essay_evaluator import evaluate_subjective_essay
-            rubric_payload = evaluate_subjective_essay(file_url, descriptive_questions=descriptive_questions)
-            llm_score = rubric_payload.get('llm_score', 75)
+            rubric_payload = evaluate_subjective_essay(grading_source, descriptive_questions=descriptive_questions)
+            llm_score = rubric_payload.get('llm_score')
+            if not isinstance(llm_score, (int, float)):
+                raise ValueError('Grader response did not contain a numeric llm_score.')
+            llm_score = int(max(0, min(100, llm_score)))
+            rubric_payload['status'] = 'graded'
         except Exception as e:
-            # Graceful Fallback if Gemini key is missing or API fails
-            print(f"[LLM Grader] Real evaluation failed: {e}. Falling back to simulation.")
-            import random
-            scores = [75, 82, 88, 92, 95]
-            llm_score = random.choice(scores)
-            
-            # Formulate mock feedback reflecting the actual questions
-            mock_justification = f"Real LLM evaluation failed to initialize (Error: {e}). Fallback score generated dynamically."
-            if descriptive_questions:
-                mock_justification += "\n\nSimulated grading review against Descriptive Questions:\n"
-                for idx, dq in enumerate(descriptive_questions, start=1):
-                    q_score = int(llm_score * (dq.get('max_marks', 10) / 100.0) * random.uniform(0.75, 0.95))
-                    mock_justification += f"Question {idx} ('{dq['question_text'][:40]}...'): Scored {q_score}/{dq['max_marks']} based on matching model criteria.\n"
-
+            print(f"[LLM Grader] Automatic evaluation unavailable: {e}. Marking for faculty review.")
+            llm_score = None
             rubric_payload = {
-                "llm_grader_version": "gemini-1.5-flash-mock",
-                "rubrics_eval": {
-                    "relevance": { "score": int(llm_score * 0.1), "out_of": 10, "feedback": "Concepts are well aligned with target guidelines (Mock)." },
-                    "technical_depth": { "score": int(llm_score * 0.08), "out_of": 10, "feedback": "Demonstrates strong understanding of algorithmic constraints (Mock)." }
-                },
-                "grammar_check": {
-                    "error_count": random.randint(0, 3),
-                    "corrections": []
-                },
-                "detailed_justification": mock_justification
+                'status': 'pending_review',
+                'grader_error': str(e),
+                'rubrics_eval': {},
+                'grammar_check': {'error_count': 0, 'corrections': []},
+                'detailed_justification': 'Automatic AI grading was unavailable for this submission. '
+                                          'Your answer script has been saved and will be graded by faculty.',
             }
 
         essay, created = EssaySubmission.objects.update_or_create(
@@ -1728,6 +1876,7 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             'ok': True,
             'essay_id': essay.id,
             'score': essay.llm_score,
+            'status': rubric_payload.get('status'),
             'rubric': essay.evaluation_rubric
         })
 
