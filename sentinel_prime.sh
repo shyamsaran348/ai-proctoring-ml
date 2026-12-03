@@ -33,8 +33,10 @@ check_py_module() {
     if [ $? -eq 0 ]; then
         echo -e "      [${GREEN}OK${NC}] $1"
     else
-        echo -e "      [${RED}MISSING${NC}] $1 - Attempting auto-fix..."
-        pip install $1
+        echo -e "      [${RED}MISSING${NC}] $1 - Installing pinned dependencies..."
+        # Always install from the pinned file: e.g. a bare `pip install mediapipe` pulls
+        # 1.x, which removed the mp.solutions API used by the gaze extractor.
+        python3 -m pip install -r "$PROJ_ROOT/django_backend/requirements.txt"
     fi
 }
 

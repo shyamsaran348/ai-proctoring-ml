@@ -1,27 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import { AlertOctagon, Activity, Eye, ShieldAlert, Cpu } from 'lucide-react';
-import api from '../../services/api';
 
 export default function LiveAlertStream({ onDeepDive }) {
   const [alerts, setAlerts] = useState([]);
   const [connectionStatus, setConnectionStatus] = useState('connecting'); // connecting, live, disconnected
 
   useEffect(() => {
-    // We attach an EventSource to the Django SSE endpoint
-    // IMPORTANT: withCredentials ensures the Django Session Auth cookie is passed from localhost:5173 to localhost:8000
-    const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/';
-    const sseURL = baseURL.endsWith('/') ? `${baseURL}proctoring_pulse` : `${baseURL}/proctoring_pulse`;
-    
+    // Same base as the axios client: '/api/' goes through the Vite proxy in dev and is
+    // same-origin when Django serves the built SPA, so the session cookie is sent.
+    const baseURL = import.meta.env.VITE_API_URL || '/api/';
+    const sseURL = `${baseURL.replace(/\/+$/, '')}/proctoring_pulse/`;
+
     let pulse;
     try {
         pulse = new EventSource(sseURL, { withCredentials: true });
-        
+
         pulse.onopen = () => setConnectionStatus('live');
-        
-        pulse.onerror = (err) => {
-            console.error("SSE Error:", err);
-            setConnectionStatus('disconnected');
-            pulse.close();
+
+        pulse.onerror = () => {
+            // EventSource retries automatically (server sends `retry: 5000`);
+            // only a CLOSED state (e.g. 403 / not faculty) is terminal.
+            if (pulse.readyState === EventSource.CLOSED) {
+              setConnectionStatus('disconnected');
+            } else {
+              setConnectionStatus('connecting');
+            }
         };
 
         pulse.addEventListener('risk_alert', (e) => {
@@ -34,10 +37,14 @@ export default function LiveAlertStream({ onDeepDive }) {
                         return newAlerts;
                     });
                 }
-            } catch (err) { }
+            } catch {
+                // Ignore malformed payloads
+            }
         });
 
-    } catch (e) {
+    } catch {
+        // EventSource construction failed (unsupported/invalid URL)
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setConnectionStatus('disconnected');
     }
 
@@ -103,7 +110,7 @@ export default function LiveAlertStream({ onDeepDive }) {
                             Target Identity: <span className="text-slate-900">{alert.student}</span>
                          </p>
                          <p className="text-[10px] text-slate-300 font-mono mt-1">
-                            LOG_ID: {alert.session_id.split('-')[0].toUpperCase()}
+                            LOG_ID: {String(alert.session_id || '').split('-')[0].toUpperCase()}
                          </p>
                       </div>
 
@@ -118,7 +125,7 @@ export default function LiveAlertStream({ onDeepDive }) {
                             <div className="grid grid-cols-3 gap-1 mt-4 w-full">
                                {[
                                  { label: 'ID', val: alert.metrics.sim, color: alert.metrics.sim < 0.5 ? 'bg-rose-500' : 'bg-emerald-500' },
-                                 { label: 'PR', val: alert.metrics.presence, color: alert.metrics.presence > 0.6 ? 'bg-rose-500' : 'bg-emerald-500' },
+                                 { label: 'PR', val: alert.metrics.presence, color: alert.metrics.presence < 0.4 ? 'bg-rose-500' : 'bg-emerald-500' }, // presence probability: low = absent
                                  { label: 'AU', val: alert.metrics.audio, color: alert.metrics.audio > 0.6 ? 'bg-rose-500' : 'bg-emerald-500' }
                                ].map(m => (
                                   <div key={m.label} className="flex flex-col items-center">

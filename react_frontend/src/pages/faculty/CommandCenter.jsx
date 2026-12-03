@@ -41,7 +41,7 @@ export default function CommandCenter() {
       try {
         const res = await api.get('/dashboard_stats/');
         setLiveStats(res.data);
-      } catch (err) {
+      } catch {
         console.error("Fusion stats sync failed.");
       } finally {
         setTimeout(() => setIsStatsSyncing(false), 800);
@@ -84,7 +84,7 @@ export default function CommandCenter() {
                   ))}
                </div>
                <div className="flex-1 min-h-0 bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden flex flex-col">
-                  <ViolationGallery />
+                  <ViolationGallery onDeepDive={setSelectedSession} />
                </div>
             </div>
             <div className="h-full min-h-0">
@@ -192,7 +192,8 @@ export default function CommandCenter() {
   );
 }
 
-function NavItem({ icon: Icon, label, active, onClick }) {
+function NavItem({ icon, label, active, onClick }) {
+  const Icon = icon;
   return (
     <button 
       onClick={onClick}

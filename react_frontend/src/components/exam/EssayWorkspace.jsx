@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Upload, FileText, CheckCircle2, AlertCircle, RefreshCw, Cpu, Award, BookOpen, AlertTriangle } from 'lucide-react';
 import api from '../../services/api';
 
-export default function EssayWorkspace({ sessionId, problemId, descriptiveQuestions = [] }) {
+export default function EssayWorkspace({ sessionId, descriptiveQuestions = [] }) {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [scanStep, setScanStep] = useState(0);

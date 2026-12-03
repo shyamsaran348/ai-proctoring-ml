@@ -25,7 +25,7 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
         mapping[sub.question_id] = sub.selected_option;
       });
       setAnswers(mapping);
-    } catch (err) {
+    } catch {
       setError("Failed to load existing quiz state.");
     } finally {
       setLoading(false);
@@ -47,7 +47,7 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
       await api.post(`/sessions/${sessionId}/submit_mcqs/`, {
         responses: [{ question_id: qId, selected: optionIdx }]
       });
-    } catch (err) {
+    } catch {
       // Revert state on failure
       setAnswers(prev => ({
         ...prev,
@@ -64,6 +64,15 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
       <div className="h-full min-h-[350px] flex items-center justify-center flex-col text-slate-400 bg-slate-900/40 rounded-3xl border border-slate-700/50 backdrop-blur-sm">
         <div className="w-12 h-12 rounded-full border-4 border-slate-700 border-t-indigo-500 animate-spin mb-4"></div>
         <p className="text-xs font-black uppercase tracking-widest text-indigo-400">Loading Quiz Question bank...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="h-full min-h-[350px] flex items-center justify-center flex-col text-rose-400 bg-slate-900/20 rounded-3xl border border-rose-500/30 border-dashed p-8 text-center gap-4">
+        <p className="text-xs font-black uppercase tracking-widest">{error}</p>
+        <button onClick={fetchExistingAnswers} className="px-4 py-2 bg-slate-800 text-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-700">Retry</button>
       </div>
     );
   }

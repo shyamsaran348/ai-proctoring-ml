@@ -3,6 +3,7 @@ import api from '../services/api';
 
 const AuthContext = createContext();
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
@@ -21,7 +22,7 @@ export const AuthProvider = ({ children }) => {
         } else {
            throw new Error("Invalid session");
         }
-      } catch (err) {
+      } catch {
         // Forensic Clear: Wipe state if session is dead
         setUser(null);
         localStorage.removeItem('userMeta');
@@ -58,8 +59,9 @@ export const AuthProvider = ({ children }) => {
       
       // Handle Multi-part form data for photo uploads (AI Enrollment)
       const isFormData = userData instanceof FormData;
+      // For FormData, let the browser set the multipart boundary itself.
       await api.post(endpoint, userData, {
-        headers: isFormData ? { 'Content-Type': 'multipart/form-data' } : {}
+        headers: isFormData ? { 'Content-Type': undefined } : {}
       });
       
       // Fetch dynamic session check to get full backend user model attributes!
@@ -79,12 +81,13 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     try {
-      // Inform the Django backend to destroy the Session Cookie
-      // (Assuming you map a /logout/ endpoint in Django, or simply rely on clearing local state 
-      // and forcing a 401 on next request).
-      // await api.post('/logout/');
-    } catch (err) { }
-    
+      // Destroy the Django session cookie; otherwise the next page load would
+      // re-hydrate the same session and silently log the user back in.
+      await api.post('/auth/logout/');
+    } catch {
+      // Ignore network errors; local state is cleared below regardless.
+    }
+
     setUser(null);
     localStorage.removeItem('userMeta');
     window.location.href = '/login';

@@ -38,20 +38,8 @@ export default function QuestionBank() {
       const res = await api.get(endpoint);
       setQuestions(res.data);
     } catch (err) {
-      console.error("Failed to fetch questions.");
-      // Fallback for demo
-      if (tab === 'coding') {
-         setQuestions([
-            { id: 1, title: 'Two Sum Strategy', difficulty: 'easy', points: 10, category: 'Algorithms', problem_statement: 'Given an array of integers...', input_format: 'int[] nums', output_format: 'int[]', constraints: 'O(n) time', sample_input: '[1,2,3]', sample_output: '[0,1]' },
-            { id: 2, title: 'B-Tree Balance Delta', difficulty: 'hard', points: 50, category: 'Data Structures' },
-            { id: 3, title: 'LRU Cache Fusion', difficulty: 'medium', points: 30, category: 'Systems' },
-         ]);
-      } else {
-         setQuestions([
-            { id: 1, question_text: 'What is the time complexity of a hash table insertion?', marks: 2, options: ['O(1)', 'O(n)', 'O(log n)', 'O(n^2)'], correct_option: 0 },
-            { id: 2, question_text: 'Which protocol is used for real-time video stream transmission?', marks: 5, options: ['HTTP', 'FTP', 'RTSP', 'SMTP'], correct_option: 2 },
-         ]);
-      }
+      console.error("Failed to fetch questions.", err);
+      setQuestions([]);
     } finally {
       setIsLoading(false);
     }

@@ -1,11 +1,12 @@
-import yaml
 import os
+import numpy as np
 import torch
 import sys
 
 # Ensure we can import sibling modules
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
 
+from proctoring_ml_module.config_loader import load_config
 from proctoring_ml_module.engines.uc1_engine import UC1Engine
 from proctoring_ml_module.engines.uc2_engine import UC2Engine
 from proctoring_ml_module.engines.uc3_engine import UC3PresenceEngine
@@ -20,17 +21,9 @@ from proctoring_ml_module.models.architectures import GAM, HGDM
 class ProctoringEngine:
     def __init__(self, config_path=None):
 
-        if config_path is None:
-            config_path = os.path.join(
-                os.path.dirname(__file__),
-                '../config.yaml'
-            )
-
-        if not os.path.exists(config_path):
-            raise FileNotFoundError(f"Config file not found: {config_path}")
-
-        with open(config_path, 'r') as f:
-            self.config = yaml.safe_load(f)
+        # Paths in config.yaml are resolved against the project root (not the CWD),
+        # so the Django server and offline scripts load identical weights.
+        self.config = load_config(config_path)
 
         print(f"[ProctoringEngine] Loading from: {__file__}")
         print("[ProctoringEngine] Initializing 7-Signal Core...")
@@ -74,8 +67,14 @@ class ProctoringEngine:
         self.session_active = False
         
         # ─── Stability Control (Phase 24) ───
-        self.stability_counter = 0 
-        self.stability_threshold = 12 # ~3 seconds of perfect behavior clears memory
+        # Fast-recovery parameters (journal: gamma_S, gamma_P, gamma_G and C_t horizon)
+        fr = (self.config.get('deployment') or {}).get('fast_recovery') or {}
+        self.fast_recovery_enabled = fr.get('enabled', True)
+        self.stability_threshold = int(fr.get('horizon_frames', 15))
+        self.recovery_min_sim = float(fr.get('min_identity_sim', 0.70))
+        self.recovery_max_presence = float(fr.get('max_presence', 0.60))
+        self.recovery_max_gaze = float(fr.get('max_gaze', 0.70))
+        self.stability_counter = 0
 
         print("[ProctoringEngine] 7-Signal Sentinel Ready.")
 
@@ -223,9 +222,17 @@ class ProctoringEngine:
         if uc3_features is not None:
             presence_prob = self.uc3.update(uc3_features)
 
-        # If buffer not full yet, treat as neutral signal (do NOT force rules)
+        # Cold start: PAM needs a full 60-frame window. Until then, use the observed
+        # fraction of frames with a detected face (feature 0 of the same PAM input
+        # vector) as the presence estimate. A constant 0.5 placeholder is NOT neutral
+        # for the RFE (trained with genuine P ~ 0.88): it drives fused risk to ~1.0
+        # for every examinee during warm-up. Analogous to the LDD zero-padding
+        # cold-start described in the paper.
         if presence_prob is None:
-            presence_prob = 0.5
+            if uc3_features is not None and len(self.uc3.buffer) > 0:
+                presence_prob = float(np.clip(np.mean([f[0] for f in self.uc3.buffer]), 0.0, 1.0))
+            else:
+                presence_prob = 0.5
 
         # ------------------------------------------------------
         # UC4 — Long-Term Identity Drift
@@ -267,14 +274,22 @@ class ProctoringEngine:
         # Fast Recovery Logic (Phase 24)
         # ------------------------------------------------------
         
-        # is_clean: Identity must be strong, and presence/gaze shouldn't be extreme violations
-        is_clean = (uc1_sim > 0.70 and presence_prob < 0.6 and g_t_prob < 0.7)
+        # Phi_t (clean state): identity strong, presence/gaze not in violation.
+        # PAM and GAM output *presence / attentiveness* probabilities (high = normal;
+        # labels 1 = present / attentive), so their violation probabilities are
+        # (1 - P_t) and (1 - G_t). Comparing P_t, G_t directly would treat an absent,
+        # inattentive student as "clean" and wipe the risk memory.
+        is_clean = (
+            uc1_sim > self.recovery_min_sim
+            and (1.0 - presence_prob) < self.recovery_max_presence
+            and (1.0 - g_t_prob) < self.recovery_max_gaze
+        )
         if is_clean:
             self.stability_counter += 1
         else:
             self.stability_counter = 0
 
-        if self.stability_counter >= self.stability_threshold:
+        if self.fast_recovery_enabled and self.stability_counter >= self.stability_threshold:
             # Clear temporal memory to reset sticky risk scores
             self.uc5.reset() # Clears GRU buffer
             self.stability_counter = 0
@@ -297,10 +312,13 @@ class ProctoringEngine:
         # Determine Primary Violation for UI help
         violation_type = "SAFE"
         if risk > 0.7:
-            if uc1_sim < 0.5: violation_type = "IDENTITY_MISMATCH"
-            elif presence_prob > 0.7: violation_type = "BEYOND_SCREEN_BOUNDARY"
-            elif g_t_prob > 0.8: violation_type = "OFFSCREEN_GAZE"
-            elif h_t_prob > 0.8: violation_type = "UNNATURAL_POSTURE"
+            # P, G, H are "normal" probabilities (high = good); audio is an anomaly score.
+            # Absence is checked first: with no face in frame the identity similarity is
+            # meaningless, and "identity mismatch" would be a misleading accusation.
+            if presence_prob < 0.3: violation_type = "BEYOND_SCREEN_BOUNDARY"
+            elif uc1_sim < 0.5: violation_type = "IDENTITY_MISMATCH"
+            elif g_t_prob < 0.2: violation_type = "OFFSCREEN_GAZE"
+            elif h_t_prob < 0.2: violation_type = "UNNATURAL_POSTURE"
             elif audio_prob > 0.8: violation_type = "SOPHISTICATED_AUDIO_ANOMALY"
             else: violation_type = "GENERAL_SUSPICIOUS_BEHAVIOR"
 

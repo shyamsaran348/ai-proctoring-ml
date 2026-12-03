@@ -1,78 +1,29 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { CameraOff, Mic, MicOff } from 'lucide-react';
-import api, { apiForm } from '../../services/api';
+import api from '../../services/api';
 
 export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [streamActive, setStreamActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
-  const pollingInterval = useRef(null);
-  const activeStreamRef = useRef(null);
   const consecutiveFailures = useRef(0);
   const [networkWarning, setNetworkWarning] = useState(false);
   
   // Audio Telemetry Ref
-  const audioContext = useRef(null);
   const analyser = useRef(null);
   const dataArray = useRef(null);
   const [volume, setVolume] = useState(0);
 
+  // Always call the latest callbacks from inside the long-lived interval.
+  const onRiskUpdateRef = useRef(onRiskUpdate);
+  const onErrorRef = useRef(onError);
   useEffect(() => {
-    let activeStream = null;
+    onRiskUpdateRef.current = onRiskUpdate;
+    onErrorRef.current = onError;
+  }, [onRiskUpdate, onError]);
 
-    const initMedia = async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ 
-            video: { width: 640, height: 480, facingMode: "user" },
-            audio: true 
-        });
-        
-        activeStreamRef.current = stream;
-        
-        if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            setStreamActive(true);
-            setMicActive(true);
-            
-            // Initialize Audio Analyzer
-            setupAudioAnalysis(stream);
-            
-            // Start the infinite background proctoring loop
-            startProctoringLoop();
-        }
-      } catch (err) {
-        setStreamActive(false);
-        setMicActive(false);
-        onError('Media access denied. Sentinel requires both Camera and Microphone for enforcement.');
-      }
-    };
-
-    const setupAudioAnalysis = (stream) => {
-      try {
-        audioContext.current = new (window.AudioContext || window.webkitAudioContext)();
-        const source = audioContext.current.createMediaStreamSource(stream);
-        analyser.current = audioContext.current.createAnalyser();
-        analyser.current.fftSize = 256;
-        source.connect(analyser.current);
-        dataArray.current = new Uint8Array(analyser.current.frequencyBinCount);
-      } catch (e) {
-        console.warn("Audio analysis failed to initialize:", e);
-      }
-    };
-
-    initMedia();
-
-    return () => {
-      if (pollingInterval.current) clearInterval(pollingInterval.current);
-      if (activeStreamRef.current) {
-        activeStreamRef.current.getTracks().forEach(track => track.stop());
-      }
-      if (audioContext.current) audioContext.current.close();
-    };
-  }, [sessionId, onError]);
-
-  const getAverageVolume = () => {
+  const getAverageVolume = useCallback(() => {
     if (!analyser.current || !dataArray.current) return 0;
     analyser.current.getByteTimeDomainData(dataArray.current);
     
@@ -83,7 +34,7 @@ export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
     }
     const rms = Math.sqrt(sum / dataArray.current.length);
     return Math.min(rms * 5, 1); // Normalize and scale for sensitivity
-  };
+  }, []);
 
   const captureFrame = useCallback(() => {
     if (!videoRef.current || !canvasRef.current) return null;
@@ -100,47 +51,109 @@ export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
     return dataUrl.split(',')[1];
   }, []);
 
-  const startProctoringLoop = useCallback(() => {
-    pollingInterval.current = setInterval(async () => {
-       const frameData = captureFrame();
-       const currentVolume = getAverageVolume();
-       setVolume(currentVolume);
+  useEffect(() => {
+    // `cancelled` guards against getUserMedia resolving after unmount (e.g. React
+    // StrictMode's mount/unmount/mount in dev), which would otherwise leave an
+    // orphaned upload loop and a camera that never turns off.
+    let cancelled = false;
+    let stream = null;
+    let audioCtx = null;
+    let intervalId = null;
+    let inFlight = false;
 
-       if (!frameData) return;
+    const tick = async () => {
+      const frameData = captureFrame();
+      const currentVolume = getAverageVolume();
+      setVolume(currentVolume);
 
-       try {
-         // Create standard object for JSON post (matching views.py update)
-         const payload = {
-            frame: frameData,
-            audio_volume: currentVolume
-         };
-         
-         const res = await api.post(`/sessions/${sessionId}/frame/`, payload);
-         
-         // Successful response clears consecutive failure triggers
-         consecutiveFailures.current = 0;
-         setNetworkWarning(false);
-         
-         // Extract response metrics (including faculty commands)
-         const data = res.data;
-         
-         if (onRiskUpdate) {
-             onRiskUpdate({
-                 risk: data.risk_score || 0,
-                 violation: data.violation_type || null,
-                 components: data, // Pass full telemetry for drill-down
-                 last_command: data.last_command || 'NONE'
-             });
-         }
-       } catch (err) {
-         console.warn("Sentinel heartbeat skipped:", err.message);
-         consecutiveFailures.current += 1;
-         if (consecutiveFailures.current >= 3) {
-            setNetworkWarning(true);
-         }
-       }
-    }, 1500);
-  }, [sessionId, captureFrame, onRiskUpdate]);
+      // Skip if no frame yet, or if the previous frame is still being analysed.
+      if (!frameData || inFlight) return;
+      inFlight = true;
+
+      try {
+        const res = await api.post(`/sessions/${sessionId}/frame/`, {
+          frame: frameData,
+          audio_volume: currentVolume
+        });
+        if (cancelled) return;
+
+        // Successful response clears consecutive failure triggers
+        consecutiveFailures.current = 0;
+        setNetworkWarning(false);
+
+        // Extract response metrics (including faculty commands)
+        const data = res.data || {};
+        // 'SAFE' is the engine's "no violation" marker, not a violation.
+        const violation = data.violation_type && data.violation_type !== 'SAFE' ? data.violation_type : null;
+
+        onRiskUpdateRef.current?.({
+          risk: data.risk_score || 0,
+          violation,
+          components: data, // Pass full telemetry for drill-down
+          last_command: data.last_command || 'NONE'
+        });
+      } catch (err) {
+        if (cancelled) return;
+        console.warn("Sentinel heartbeat skipped:", err.message);
+        consecutiveFailures.current += 1;
+        if (consecutiveFailures.current >= 3) {
+          setNetworkWarning(true);
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const initMedia = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ 
+            video: { width: 640, height: 480, facingMode: "user" },
+            audio: true 
+        });
+        if (cancelled) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        
+        if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            setStreamActive(true);
+            setMicActive(true);
+            
+            // Initialize Audio Analyzer
+            try {
+              audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+              const source = audioCtx.createMediaStreamSource(stream);
+              analyser.current = audioCtx.createAnalyser();
+              analyser.current.fftSize = 256;
+              source.connect(analyser.current);
+              dataArray.current = new Uint8Array(analyser.current.frequencyBinCount);
+            } catch (e) {
+              console.warn("Audio analysis failed to initialize:", e);
+            }
+            
+            // Start the background proctoring loop
+            intervalId = setInterval(tick, 1500);
+        }
+      } catch {
+        if (cancelled) return;
+        setStreamActive(false);
+        setMicActive(false);
+        onErrorRef.current?.('Media access denied. Sentinel requires both Camera and Microphone for enforcement.');
+      }
+    };
+
+    initMedia();
+
+    return () => {
+      cancelled = true;
+      if (intervalId) clearInterval(intervalId);
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      if (audioCtx) audioCtx.close().catch(() => {});
+      analyser.current = null;
+      dataArray.current = null;
+    };
+  }, [sessionId, captureFrame, getAverageVolume]);
 
   return (
     <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-lg border-2 border-slate-800">

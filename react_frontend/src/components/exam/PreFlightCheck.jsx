@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
   Wifi, 
@@ -35,14 +35,15 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     setChecks(prev => ({ ...prev, network: { ...prev.network, status: 'loading' } }));
     const startTime = Date.now();
     try {
-      // Small ping to check latency
-      await fetch('/api/health-check/', { method: 'HEAD' });
+      // Small ping to check latency (fetch only rejects on network failure, so check status too)
+      const res = await fetch('/api/health-check/', { method: 'GET', credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error(`Health check failed with status ${res.status}`);
       const latency = Date.now() - startTime;
       setChecks(prev => ({ 
         ...prev, 
         network: { status: 'success', latency } 
       }));
-    } catch (err) {
+    } catch {
       setChecks(prev => ({ ...prev, network: { ...prev.network, status: 'error' } }));
     }
   };
@@ -79,7 +80,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
         mic: { status: 'success' },
         screen: { status: 'success' }
       }));
-    } catch (err) {
+    } catch {
       setChecks(prev => ({ 
         ...prev, 
         camera: { status: 'error' },
@@ -88,14 +89,6 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
       }));
       setError("Hardware access denied. Please enable camera and microphone permissions.");
     }
-  };
-
-  const nextStep = () => {
-    if (currentStep === 0 && checks.network.status === 'success') setCurrentStep(1);
-    if (currentStep === 1) runHardwareCheck().then(() => {
-        if (checks.camera.status === 'success' && checks.screen.status === 'success') setCurrentStep(2);
-    });
-    if (currentStep === 2) setCurrentStep(3);
   };
 
   if (currentStep === 3) {
@@ -155,7 +148,14 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                 </div>
               </div>
 
-              <button 
+              {checks.network.status === 'error' && (
+                <div className="mb-4 p-4 bg-red-50 text-red-700 border border-red-100 rounded-xl flex items-center justify-between gap-3 text-sm font-bold">
+                  <span className="flex items-center gap-2"><AlertCircle size={18} /> Cannot reach the proctoring server.</span>
+                  <button onClick={runNetworkCheck} className="px-3 py-1.5 bg-white border border-red-200 rounded-lg text-xs uppercase tracking-wider hover:bg-red-100">Retry</button>
+                </div>
+              )}
+
+              <button
                 onClick={() => setCurrentStep(1)}
                 disabled={checks.network.status !== 'success'}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all disabled:opacity-50 mt-auto shadow-lg shadow-indigo-100"

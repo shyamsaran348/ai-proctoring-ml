@@ -35,20 +35,15 @@ export default function AssessmentVault({ onOpenDesigner }) {
       const res = await api.get('/contests/');
       setExams(res.data);
     } catch (err) {
-      console.error("Failed to fetch assessments.");
-      // Fallback for demo if endpoint not found
-      setExams([
-        { id: 1, title: 'Algorithm Speedrun #4', type: 'coding', participants: 42, status: 'active', date: '2026-04-02', proctoring: true },
-        { id: 2, title: 'System Design Midterm', type: 'hybrid', participants: 128, status: 'upcoming', date: '2026-04-15', proctoring: true },
-        { id: 3, title: 'Frontend Basics Quiz', type: 'mcq', participants: 0, status: 'draft', date: '2026-04-20', proctoring: false },
-      ]);
+      console.error("Failed to fetch assessments.", err);
+      setExams([]);
     } finally {
       setIsLoading(false);
     }
   };
 
   const filteredExams = exams.filter(e => 
-    e.title.toLowerCase().includes(search.toLowerCase())
+    (e.title || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -150,7 +145,7 @@ export default function AssessmentVault({ onOpenDesigner }) {
                              <h4 className="text-lg font-black text-slate-900 uppercase tracking-tight group-hover:text-indigo-600 transition-colors">{exam.title}</h4>
                              <div className="flex items-center gap-4 mt-1">
                                 <span className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
-                                   <Users size={12} /> {exam.participants?.length || exam.participants || 0} Participants
+                                   <Users size={12} /> {exam.participants_count ?? 0} Participants
                                 </span>
                                 <span className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
                                    <Clock size={12} /> {exam.duration_minutes} Minutes

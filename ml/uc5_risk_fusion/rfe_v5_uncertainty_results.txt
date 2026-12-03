@@ -1,0 +1,13 @@
+RFE uncertainty head: deployed v3 vs heteroscedastic v5
+Validation split: 1000 sessions (seeded generator from train_rfe_v4, last 20%)
+Uncertainty gate: sigma <= 0.25 lets strikes accumulate
+========================================================================
+v3 (deployed, BCE only)
+  ROC-AUC 1.000000 | PR-AUC 1.000000 | Brier 0.000000 | ECE 0.000562
+  sigma mean 1.0000 (min 1.0000, max 1.0000) | gate open for 0.0% of sessions
+  genuine sessions: mean sigma clean 1.0000 -> with +N(0,0.15) sensor noise 1.0000
+v5 (heteroscedastic)
+  ROC-AUC 1.000000 | PR-AUC 1.000000 | Brier 0.000000 | ECE 0.000105
+  sigma mean 0.7793 (min 0.6848, max 0.8941) | gate open for 0.0% of sessions
+  genuine sessions: mean sigma clean 0.6950 -> with +N(0,0.15) sensor noise 0.6939
+========================================================================

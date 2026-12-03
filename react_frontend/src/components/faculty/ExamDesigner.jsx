@@ -86,7 +86,7 @@ export default function ExamDesigner({ contestId, onClose }) {
       });
       
       setSelected({ problems: currProbs, mcqs: currMcqs });
-    } catch (err) {
+    } catch {
       console.error("Failed to fetch designer structure.");
     } finally {
       setIsLoading(false);
@@ -124,7 +124,7 @@ export default function ExamDesigner({ contestId, onClose }) {
       await api.post(`/contests/${contestId}/update_structure/`, payload);
       toast.success('Examination Node Restructured Successfully.');
       onClose();
-    } catch (err) {
+    } catch {
       toast.error('Restructuring command failed.');
     } finally {
       setIsSaving(false);
@@ -172,7 +172,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       <Database size={14} /> Global Resource Bank
                    </h3>
                    <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg">
-                      {available.problems.length + available.mcqs.length} Available
+                      {isLoading ? 'Loading…' : `${available.problems.length + available.mcqs.length} Available`}
                    </span>
                 </div>
 

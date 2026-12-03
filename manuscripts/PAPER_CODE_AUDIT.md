@@ -1,0 +1,51 @@
+# Paper ↔ Code Audit (2026-12-03)
+
+This compares what `journal_paper.tex` (7-signal) and `research_paper.tex` (6-signal) say with what the code does. It covers what was fixed in code and which manuscript passages still need a decision from the authors. **No manuscript text was changed.**
+
+Reproduce the numbers below with:
+
+```bash
+django_backend/venv/bin/python scripts/validate_deployment_policy.py     # serving-time policy
+django_backend/venv/bin/python ml/train_rfe_v5_uncertainty.py            # uncertainty head (writes a new file only)
+PYTHONPATH=$(pwd):$(pwd)/django_backend django_backend/venv/bin/python scripts/audit_backend_test_suite.py
+```
+
+---
+
+## A. Code changed to match the paper
+
+| Item | Paper | Code before | Code now |
+|---|---|---|---|
+| EMA damping α (journal §Real-Time Temporal Smoothing) | 0.85 | 0.50, hard-coded in `ml_adapter.py` | 0.85 from `config.yaml → deployment.ema_alpha` |
+| Fast-recovery horizon C_t (journal §Fast-Recovery) | 15 frames | 12 frames in the root engine, **absent** in the engine Django actually ran | 15, from config |
+| Strictness tiers and σ gate | low 0.98/50, medium 0.95/30, high 0.90/15; σ_gate = 0.25 | matched, but duplicated inline | single source: `config.yaml` + `proctoring_ml_module/deployment_policy.py` |
+| One deployed system | — | Django loaded an older copy of `proctoring_ml_module` (no sanitisation, no fast recovery, older RFE weights) | one canonical copy at the project root; model paths resolved against the project root |
+| Gaze / head-gaze inputs (GAM, HGDM) | live 6-D gaze features | MediaPipe not installed, so G_t and H_t were a constant 0.5 and PAM's head pose was 0 | MediaPipe 0.10.21 installed; real features |
+
+## B. Code bugs fixed (signal semantics)
+
+PAM, GAM and HGDM output *normal-behaviour* probabilities: training labels are 1 = present / attentive / coupled, and the RFE was trained with genuine P≈0.88, G≈0.88, H≈0.92. Several places treated them as violation probabilities:
+
+1. **Fast-recovery clean condition** `P_t < γ_P ∧ G_t < γ_G` fired when the student was *absent and not looking*. The code now uses `(1−P_t) < γ_P ∧ (1−G_t) < γ_G`. → *The journal's Eq. for Φ_t has the same inversion.* γ_P and γ_G are described as "maximum presence violation / gaze anomaly probability", which only makes sense if they are applied to (1−P_t) and (1−G_t).
+2. **Violation labels**: high presence/gaze/head-gaze values were labelled BEYOND_SCREEN_BOUNDARY / OFFSCREEN_GAZE / UNNATURAL_POSTURE. Inverted in code; absence is now checked before identity mismatch.
+3. **PAM cold start**: for the first 60 frames PAM returns nothing and the engine substituted P=0.5. Because the RFE was trained with genuine P≈0.88, **P=0.5 alone drives fused risk to 0.9997** for an otherwise perfect session. The code now uses the observed face-detection rate over the partial window (analogous to the LDD zero-padding cold start the paper describes). Live first-frame risk for an honest student went from 0.28 to 0.04. Placeholders of 0.5 for G/H/A have negligible effect (risk 0.0008 → 0.0116), so they were left as they are.
+
+## C. Discrepancies that need an author decision (not changed)
+
+1. **The uncertainty head is not trained.** The papers describe an RFE that predicts a Gaussian over the risk logit (μ_t, log σ_t²) with learned aleatoric uncertainty. The deployed model (`uc5_risk_gru_v3.pth`, from `ml/train_rfe_v4.py`) is trained with BCE on μ only. Its log-variance weights are ~1e-33, so **σ_t ≡ 1.0** for every input. No script in the repo has a Gaussian/NLL loss.
+   - Consequence in deployment: σ_t > 0.25 always, so the uncertainty gate never opens, strikes never accumulate and automated warnings/termination never trigger. The system fails safe, toward human review.
+   - Attempted fix (`ml/train_rfe_v5_uncertainty.py`, heteroscedastic MC likelihood, same data, split and architecture): σ is learned (0.68–0.89) and ECE improves (0.000562 → 0.000105). **But σ does not respond to added sensor noise and never goes below 0.25.** The v4 synthetic data is perfectly separable (ROC-AUC 1.000), so there is no aleatoric ambiguity to learn. Supporting the uncertainty claims needs training data with genuinely ambiguous sessions. The v5 weights are **not** deployed.
+2. **The acoustic expert (AAM) is not implemented as described.** The journal describes an LSTM over 13-D MFCCs with waveform augmentation (SNR 10 dB …) and an individual ROC-AUC of 0.700. In the code:
+   - the client sends a single RMS-volume value per frame;
+   - there is no AAM training script;
+   - there are no weights (`uc6_audio.pth` does not exist).
+
+   The engine previously used a randomly initialised LSTM. It now emits a neutral 0.5 with a loud-volume override, and logs a warning. The RFE evaluation itself is unaffected, because it samples A_t synthetically.
+3. **"Temporal Smoothing and Strictness Validation" numbers** (ρ₁ = 0.5669, ρ₂ = 0.6572, ρ₁ˢ = 0.1708, ρ₅ˢ = 0.5213, ρ₁₂ˢ = 0.8458). No script in the repo produces them, and they are arithmetically inconsistent with α = 0.85: one EMA step from 0 on ρ = 0.5669 gives 0.085, not 0.1708 (0.1708 fits α ≈ 0.70). Reproducible replacement from `validate_deployment_policy.py` (seed 7, deployed weights, α = 0.85):
+   - EMA after anomaly onset: +1 → 0.0037, +5 → 0.1097, +12 → 0.6965. Maximum EMA during the genuine lead-in is 0.0435.
+   - The EMA crosses θ after 19 (high), 24 (medium) and 29 (low) frames.
+   - Strikes with the model's σ: 0 in every tier (see C1). With the gate open, K is reached at +33 / +53 / +78 frames.
+4. **Fast recovery does not trigger on the paper's own signal distribution.** γ_S = 0.70 sits just below the genuine identity mean (0.74 ± 0.08 in the RFE generator), so 15 consecutive clean frames practically never occur. Risk stays at ≈0.999 for 40 genuine frames after an anomaly. Live webcam self-similarity is ≈0.91, so it does trigger in practice, but the paper cannot show recovery with its current evaluation.
+5. **Frame-rate assumptions conflict.** The recovery horizon is justified as "15 frames ≈ 4 s at 4 FPS", but the strike tiers ("50 frames ≈ 2–3 min", "15 frames ≈ 30 s") imply about 0.3–0.5 FPS. The deployed client samples every 1.5 s (≈0.67 FPS), so 15 recovery frames ≈ 22 s.
+6. **Head-gaze table semantics.** The journal's benchmark table lists H_t genuine N(0.12, 0.08) / anomalous N(0.35, 0.15) (high = anomalous). The deployed HGDM outputs high = normal, and the RFE was trained with genuine H ≈ 0.92.
+7. **Reported headline metrics vs current artifacts.** The papers report ROC-AUC 0.9987 / 0.9992 and ECE 0.0072, which come from Phase-13 artifacts (`calibration_results.txt`). The currently deployed RFE recipe (v4) reaches ROC-AUC 1.000 on its own data, and the uncommitted `7signal_results.txt` changed ECE 0.000141 → 0.000562 after a retrain on Jul 27. The paper should state which model and dataset produced each number.

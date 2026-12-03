@@ -38,15 +38,20 @@ class UC6Engine:
         self.model.eval()
 
     def load_weights(self):
+        # Without trained weights the LSTM would emit arbitrary values from its random
+        # initialisation; in that case update() returns a neutral 0.5 instead (the same
+        # convention used for GAM/HGDM when their inputs are unavailable).
+        self.weights_loaded = False
         if os.path.exists(self.model_path):
             try:
                 state_dict = torch.load(self.model_path, map_location=self.device)
                 self.model.load_state_dict(state_dict)
+                self.weights_loaded = True
                 print(f"[UC6] Loaded weights from {self.model_path}")
             except Exception as e:
-                print(f"[UC6] WARNING: Weight load failed ({e}). Running on heuristics.")
+                print(f"[UC6] WARNING: Weight load failed ({e}). Emitting neutral 0.5 (volume-spike override only).")
         else:
-            print(f"[UC6] Initializing generic Acoustic Anomaly detector.")
+            print(f"[UC6] WARNING: No trained AAM weights at {self.model_path}. Emitting neutral 0.5 (volume-spike override only).")
 
     def reset(self):
         self.buffer.clear()
@@ -61,6 +66,9 @@ class UC6Engine:
 
         if len(self.buffer) < 5:
             return 0.5 # Neutral during warm-up
+
+        if not self.weights_loaded:
+            return 0.9 if volume > 0.8 else 0.5
 
         seq_data = list(self.buffer)
         input_tensor = torch.tensor(

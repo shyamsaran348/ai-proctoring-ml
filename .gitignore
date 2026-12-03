@@ -43,3 +43,6 @@ pip-wheel-metadata/
 *.pt
 ml/models/*.pth
 ml/models/*.pt
+
+# Local backups (DB snapshots, retired model copies)
+backups/

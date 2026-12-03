@@ -334,7 +334,7 @@ ai-proctoring-ml/
 │   │   └── ml_adapter.py        # 🌉 Bridge connecting Django views to the ML Engine
 │   └── manage.py                
 │
-├── proctoring_ml_module/        # System Intelligence Root
+├── proctoring_ml_module/        # System Intelligence Root (single canonical copy, used by Django + scripts)
 │   ├── api/                     
 │   │   └── proctoring_interface.py # Core Adapter API
 │   ├── engines/                 # Wrappers for Torch models
@@ -347,7 +347,9 @@ ai-proctoring-ml/
 │   ├── models/                  # PyTorch model definitions & weight files
 │   │   ├── architectures.py     # nn.Module layers for GAM, HGDM, LDD, etc.
 │   │   └── *.pth                # Serialized weight parameters (.pth)
-│   └── config.yaml              
+│   ├── config_loader.py         # Resolves model paths against the project root
+│   ├── deployment_policy.py     # Uncertainty-gated strike counter (shared by server + validation)
+│   └── config.yaml              # Model paths + `deployment:` block (EMA, gate, tiers, fast recovery)              
 │
 ├── ml/                          # Model generation & training scripts
 │   ├── train_uc1_resnet.py      

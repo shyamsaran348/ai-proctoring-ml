@@ -131,6 +131,16 @@ class ProblemSerializer(serializers.ModelSerializer):
         return instance
 
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Never ship hidden (private/stress) test cases -- and their expected outputs --
+        # to non-faculty clients. Faculty need them for the question editor.
+        request = self.context.get('request')
+        is_staff = bool(request and request.user and request.user.is_authenticated and request.user.is_staff)
+        if not is_staff and isinstance(data.get('test_cases'), list):
+            data['test_cases'] = [tc for tc in data['test_cases'] if not tc.get('is_hidden')]
+        return data
+
     def get_initial_code(self, obj):
         # Try to find a ProblemLanguage starter code for javascript, else fallback
         try:
@@ -191,6 +201,7 @@ class ExamSessionSerializer(serializers.ModelSerializer):
     contest_id = serializers.IntegerField(source='contest.id', read_only=True, required=False)
     problems = serializers.SerializerMethodField(read_only=True)
     contest_type = serializers.CharField(source='contest.contest_type', read_only=True, default='coding')
+    contest_title = serializers.CharField(source='contest.title', read_only=True, default=None)
     mcqs = serializers.SerializerMethodField(read_only=True)
     descriptive_questions = serializers.SerializerMethodField(read_only=True)
 
@@ -198,7 +209,7 @@ class ExamSessionSerializer(serializers.ModelSerializer):
         model = ExamSession
         fields = [
             'id', 'session_id', 'problem', 'problem_id', 'contest_id', 'problems', 'start_time', 'end_time',
-            'time_remaining', 'status', 'is_submitted', 'contest_type', 'mcqs', 'descriptive_questions'
+            'time_remaining', 'status', 'is_submitted', 'contest_type', 'contest_title', 'mcqs', 'descriptive_questions'
         ]
         read_only_fields = ['id', 'session_id', 'start_time', 'end_time', 'status', 'is_submitted']
 
@@ -265,15 +276,33 @@ class MCQQuestionSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at']
 
 class ContestSerializer(serializers.ModelSerializer):
+    # The viewing student's own attempt state: 'not_started' | 'active' | 'completed'
+    my_status = serializers.SerializerMethodField(read_only=True)
+    participants_count = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = Contest
         fields = [
-            'id', 'title', 'description', 'rules', 'start_time', 'end_time', 
+            'id', 'title', 'description', 'rules', 'start_time', 'end_time',
             'duration_minutes', 'status', 'contest_type', 'visibility',
             'enable_proctoring', 'require_webcam', 'require_microphone', 'lock_browser',
-            'created_at', 'updated_at'
+            'created_at', 'updated_at', 'my_status', 'participants_count'
         ]
         read_only_fields = ['created_at', 'updated_at']
+
+    def get_my_status(self, obj):
+        viewer = self.context.get('viewer')
+        if not viewer or viewer.is_staff:
+            return None
+        sessions = obj.exam_sessions.filter(student=viewer)
+        if sessions.filter(status='completed').exists():
+            return 'completed'
+        if sessions.filter(status='active').exists():
+            return 'active'
+        return 'not_started'
+
+    def get_participants_count(self, obj):
+        return obj.participants.filter(is_active=True).count()
 
 
 class EssaySubmissionSerializer(serializers.ModelSerializer):

@@ -29,7 +29,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
           videoRef.current.srcObject = stream;
           setStreamActive(true);
         }
-      } catch (err) {
+      } catch {
         setErrorMsg('Camera access denied or unavailable. Please check permissions.');
       }
     };

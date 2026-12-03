@@ -6,7 +6,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.models import User
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.decorators import login_required
 from django.views import View
@@ -14,7 +14,7 @@ from django.views import View
 from django.conf import settings
 from rest_framework import status
 from rest_framework import viewsets, status
-from rest_framework.decorators import action, api_view, parser_classes
+from rest_framework.decorators import action, api_view, parser_classes, permission_classes, authentication_classes
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
@@ -121,11 +121,13 @@ class CodeExecutionView(View):
         for kw in dangerous_keywords:
             if kw in code:
                 return [{
+                    'name': 'Security Check',
                     'input': '',
                     'expected': '',
-                    'actual': f"Security Blocked: Restricted system call identifier '{kw}' detected.",
+                    'actual': None,
+                    'passed': False,
                     'success': False,
-                    'error': True
+                    'error': f"Security Blocked: Restricted system call identifier '{kw}' detected."
                 }]
 
         lang = language.lower()
@@ -590,22 +592,27 @@ except Exception as e:
 # For SSE throttling
 LAST_ALERT_TIME = {} # {session_id: timestamp}
 
-@api_view(['GET'])
 def proctoring_pulse(request):
     """
     SSE stream providing real-time risk alerts for faculty.
     Yields data when risk_score > 0.7 for an active session.
+
+    Implemented as a plain Django view (not DRF @api_view): browsers' EventSource
+    sends `Accept: text/event-stream`, which DRF's JSON-only content negotiation
+    would reject with 406 Not Acceptable.
     """
-    if not request.user.is_staff:
-         return Response({'error': 'Unauthorized'}, status=403)
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return JsonResponse({'error': 'Unauthorized'}, status=403)
 
     def event_generator():
+        # Tell the client to open immediately and how long to wait before reconnecting
+        yield "retry: 5000\n\n"
         while True:
             # Check all active sessions
             alerts = []
             now = time.time()
-            
-            for sid, adapter in PROCTORING_INSTANCES.items():
+
+            for sid, adapter in list(PROCTORING_INSTANCES.items()):
                 status = adapter.latest_status
                 risk = status.get('risk_score', 0)
                 
@@ -640,7 +647,59 @@ def proctoring_pulse(request):
 
     response = StreamingHttpResponse(event_generator(), content_type='text/event-stream')
     response['Cache-Control'] = 'no-cache'
+    response['X-Accel-Buffering'] = 'no'
     return response
+
+
+@api_view(['GET', 'HEAD'])
+@permission_classes([AllowAny])
+def health_check(request):
+    """Lightweight connectivity probe used by the pre-flight check."""
+    return Response({'status': 'ok', 'time': time.time()})
+
+
+@api_view(['GET'])
+def list_users(request):
+    """Faculty-only list of student accounts (used for exam enrollment)."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return Response({'error': 'Unauthorized'}, status=403)
+    users = User.objects.filter(is_staff=False).order_by('username').values('id', 'username', 'email', 'is_staff')
+    return Response(list(users))
+
+
+@api_view(['GET'])
+def list_proctoring_records(request):
+    """Faculty-only feed of flagged proctoring records (violation gallery)."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return Response({'error': 'Unauthorized'}, status=403)
+    records = (
+        ProctoringRecord.objects
+        .select_related('session__student')
+        .exclude(violation_type='identity_verified')
+        .order_by('-timestamp')[:100]
+    )
+    data = []
+    for r in records:
+        student = r.session.student
+        data.append({
+            'id': r.id,
+            'session_id': r.session.session_id,
+            'student_name': student.username if student else 'Unknown',
+            'violation_type': r.violation_type,
+            'risk_score': float(r.risk_score or 0.0),
+            'created_at': r.timestamp.isoformat(),
+            'snapshot_url': r.frame_path or None,
+        })
+    return Response(data)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def logout_view(request):
+    """Destroy the Django session cookie."""
+    logout(request)
+    return Response({'ok': True})
 
 
 class ProblemViewSet(viewsets.ModelViewSet):
@@ -777,6 +836,24 @@ class ContestViewSet(viewsets.ModelViewSet):
             Q(participants__user=user) | Q(visibility='public'),
             status='active'
         ).distinct().order_by('-start_time')
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        # Resolve the viewing student (session user, or ?student_id= fallback) so the
+        # serializer can report that student's own attempt status per contest.
+        user = self.request.user if self.request.user.is_authenticated else None
+        if user is None:
+            student_id = self.request.query_params.get('student_id')
+            if student_id:
+                user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
+        context['viewer'] = user
+        return context
+
+    def perform_create(self, serializer):
+        if not self.request.user.is_authenticated or not self.request.user.is_staff:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Only faculty accounts can create assessments.')
+        serializer.save(created_by=self.request.user)
 
     @action(detail=True, methods=['get'])
     def exam_designer(self, request, pk=None):
@@ -1532,10 +1609,12 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         session.marks_obtained = total_score
         session.save(update_fields=['marks_obtained'])
 
-        # If MCQ-only, finalize session
-
-        if session.contest and session.contest.contest_type == 'mcq':
-
+        # Finalize only on an explicit request. The quiz workspace autosaves every
+        # answer through this endpoint, so finalizing implicitly here would end an
+        # MCQ-only exam (and its proctoring) on the student's very first click.
+        # Normal finalization happens via the session `submit` action.
+        finalize = str(request.data.get('finalize', '')).lower() in ('1', 'true')
+        if finalize and session.status != 'completed':
             session.is_submitted = True
             session.status = 'completed'
             from django.utils import timezone
@@ -1796,39 +1875,26 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                 
                 # ─── SENTINEL PRIME: Automated Enforcement (RELAXED FOR TESTING) ───
                 # Support configurable strictness (low, medium, high) from request/params/headers
-                strictness = request.data.get('strictness', request.query_params.get('strictness', 'low')).lower()
-                if strictness not in ['low', 'medium', 'high']:
-                    strictness = 'low'
-
-                if strictness == 'low':
-                    risk_threshold = 0.98
-                    strike_limit = 50
-                elif strictness == 'high':
-                    risk_threshold = 0.90
-                    strike_limit = 15
-                else:  # medium
-                    risk_threshold = 0.95
-                    strike_limit = 30
+                # Strictness tiers, EMA and uncertainty gate are defined once in the
+                # `deployment` block of proctoring_ml_module/config.yaml (paper values).
+                from proctoring_ml_module.deployment_policy import resolve_tier, update_strikes
+                policy = getattr(proctor, 'deployment', {}) or {}
+                strictness, risk_threshold, strike_limit = resolve_tier(
+                    policy, request.data.get('strictness', request.query_params.get('strictness'))
+                )
 
                 smoothed_risk = proctor.latest_status.get('risk_score', 0.0)
                 uncertainty = proctor.latest_status.get('uncertainty', 0.0)
-                
-                # Uncertainty Gate: Suppress strikes if model uncertainty is high (>0.25)
-                is_uncertain = uncertainty > 0.25
 
-                if smoothed_risk > risk_threshold and not is_uncertain:
-                    if not hasattr(proctor, '_critical_strike_count'):
-                        proctor._critical_strike_count = 0
-                    proctor._critical_strike_count += 1
-                    
-                    if proctor._critical_strike_count >= strike_limit:
-                        session.last_command = 'TERMINATE'
-                        session.save(update_fields=['last_command'])
-                        print(f"[Sentinel Prime] AUTO-TERMINATING session {session_id} due to total sustained violation under {strictness} strictness.")
-                else:
-                    # Decay the strike count slowly to allow for more flexibility
-                    if hasattr(proctor, '_critical_strike_count') and proctor._critical_strike_count > 0:
-                        proctor._critical_strike_count -= 1
+                # Uncertainty-gated strike counter (shared with scripts/validate_deployment_policy.py)
+                strikes = update_strikes(
+                    getattr(proctor, '_critical_strike_count', 0), smoothed_risk, uncertainty, risk_threshold, policy
+                )
+                proctor._critical_strike_count = strikes
+                if strikes >= strike_limit:
+                    session.last_command = 'TERMINATE'
+                    session.save(update_fields=['last_command'])
+                    print(f"[Sentinel Prime] AUTO-TERMINATING session {session_id} due to total sustained violation under {strictness} strictness.")
 
                 # ─── Intervention Propagation ───
                 # Bundle the faculty's last_command into the real-time response
@@ -1916,7 +1982,7 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
 
         history = []
-        
+
         # 1. Try to load from live active proctoring instances
         proctor = PROCTORING_INSTANCES.get(session.session_id)
         if proctor and hasattr(proctor, 'get_risk_history'):
@@ -1924,7 +1990,28 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             # Return last 150 points max to keep payloads small
             for pt in raw_history[-150:]:
                 if isinstance(pt, dict):
-                    history.append(pt)
+                    # Live adapter entries are raw engine metrics keyed by epoch
+                    # timestamp; normalise them to the same shape as DB records.
+                    ts = pt.get('timestamp')
+                    if isinstance(ts, (int, float)):
+                        from datetime import datetime, timezone as dt_tz
+                        ts = datetime.fromtimestamp(ts, tz=dt_tz.utc).isoformat()
+                    risk = pt.get('smoothed_risk', pt.get('risk_score', pt.get('risk', 0.0)))
+                    vtype = pt.get('violation_type') or pt.get('violation')
+                    if vtype == 'SAFE':
+                        vtype = None
+                    meta = {
+                        k: float(v) for k, v in pt.items()
+                        if k not in ('timestamp', 'risk', 'risk_score', 'smoothed_risk', 'violation_type', 'violation')
+                        and isinstance(v, (int, float)) and not isinstance(v, bool)
+                    }
+                    history.append({
+                        "timestamp": ts or timezone.now().isoformat(),
+                        "risk_score": float(risk or 0.0),
+                        "violation": vtype,
+                        "frame_url": pt.get('frame_url'),
+                        "meta_data": meta,
+                    })
                 else:
                     history.append({
                         "timestamp": timezone.now().isoformat(),
@@ -1934,17 +2021,23 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                         "meta_data": {}
                     })
         
-        # 2. If memory history is empty, fall back to persistent ProctoringRecord models
-        if not history:
-            records = session.proctoring_records.all().order_by('timestamp')
-            for r in records:
-                history.append({
-                    "timestamp": r.timestamp.isoformat(),
-                    "risk_score": r.risk_score,
-                    "violation": r.violation_type,
-                    "frame_url": r.frame_path if r.frame_path else None,
-                    "meta_data": r.meta_data
-                })
+        # 2. Persistent ProctoringRecord models: the full timeline when no live buffer
+        #    exists, otherwise only evidence records (captured frames) merged in.
+        records = session.proctoring_records.all().order_by('timestamp')
+        if history:
+            records = records.exclude(frame_path__isnull=True).exclude(frame_path='')
+        for r in records:
+            meta = r.meta_data if isinstance(r.meta_data, dict) else {}
+            history.append({
+                "timestamp": r.timestamp.isoformat(),
+                "risk_score": float(r.risk_score or 0.0),
+                "violation": r.violation_type,
+                "frame_url": r.frame_path if r.frame_path else None,
+                "meta_data": {k: v for k, v in meta.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)}
+            })
+
+        # Chronological order (oldest first); the client reads the last entry as "current".
+        history.sort(key=lambda h: h.get("timestamp") or "")
 
         return Response({
             "session_id": session.session_id,
@@ -2131,10 +2224,13 @@ class registerview(APIView):
         try:
             serializer = RegisterSerializer(data=request.data)
             if serializer.is_valid():
-                serializer.save()
+                user = serializer.save()
+                # Start an authenticated session so the SPA can continue straight
+                # to the dashboard after registering.
+                login(request, user, backend='django.contrib.auth.backends.ModelBackend')
                 return Response({
                     "message": "User registered successfully",
-                    "redirect": "/verification_pending"
+                    "redirect": "/dashboard"
                 }, status=status.HTTP_201_CREATED)
             # Return detailed validation errors
             error_message = "Registration failed. Please check the following:"
@@ -2215,11 +2311,19 @@ class faculty_registerview(APIView):
             # Elevate to staff to grant access to proctoring dashboards
             user.is_staff = True
             user.save()
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             return Response({
                 "message": "Faculty registered successfully",
-                "redirect": "/login"
+                "redirect": "/faculty"
             }, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        error_details = []
+        for field, errors in serializer.errors.items():
+            msgs = errors if isinstance(errors, list) else [errors]
+            error_details.append(f"{field}: {', '.join(str(e) for e in msgs)}")
+        return Response({
+            "error": "; ".join(error_details) or "Registration failed.",
+            "details": serializer.errors
+        }, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
         return render(request, 'register.html', {'role': 'faculty'})

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import StudentResultInspector from '../../components/exam/StudentResultInspector';
@@ -21,6 +21,7 @@ import {
 export default function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [exams, setExams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -33,11 +34,18 @@ export default function Dashboard() {
     integrity: "98%"
   });
 
-  useEffect(() => {
-    fetchExams();
-  }, [user]);
+  // A student's own attempt status takes precedence over the contest's global status.
+  const isCompleted = (exam) => exam.my_status === 'completed' || isCompleted(exam);
 
-  const fetchExams = async () => {
+  // Show messages passed via navigation state (e.g. "terminated by a proctor") once.
+  useEffect(() => {
+    if (location.state?.error) {
+      toast.error(location.state.error, 8000);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate, toast]);
+
+  const fetchExams = useCallback(async () => {
     try {
        setIsLoading(true);
        setError(null);
@@ -47,18 +55,22 @@ export default function Dashboard() {
        setExams(res.data);
        
        // Calculate basic stats
-       const comp = res.data.filter(e => e.status === 'completed').length;
+       const comp = res.data.filter(e => e.my_status === 'completed' || e.status === 'completed').length;
        setStats(prev => ({
          ...prev,
          total: res.data.length,
          completed: comp
        }));
-    } catch (err) {
+    } catch {
        setError("Failed to load assessments from server.");
     } finally {
        setIsLoading(false);
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    fetchExams();
+  }, [fetchExams]);
 
   const checkAndStartExam = async (examId) => {
     try {
@@ -195,12 +207,12 @@ export default function Dashboard() {
                 <div 
                   key={exam.id} 
                   className={`bg-white rounded-[32px] p-8 border transition-all duration-500 flex flex-col group relative overflow-hidden ${
-                    exam.status === 'completed' 
+                    isCompleted(exam) 
                     ? 'border-slate-100 opacity-70 bg-slate-50 grayscale' 
                     : 'border-slate-100 hover:border-indigo-500 hover:shadow-2xl hover:shadow-indigo-200/50 hover:-translate-y-2'
                   }`}
                 >
-                  {exam.status !== 'completed' && (
+                  {!isCompleted(exam) && (
                     <div className="absolute top-0 right-0 px-4 py-1.5 bg-indigo-600 text-white text-[10px] font-black uppercase tracking-widest rounded-bl-2xl opacity-0 group-hover:opacity-100 transition-opacity">
                       Secure Session
                     </div>
@@ -208,9 +220,9 @@ export default function Dashboard() {
 
                   <div className="flex justify-between items-start mb-6">
                      <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.3em] bg-indigo-50 px-3 py-1 rounded-full">
-                        {exam.status === 'completed' ? 'Redacted' : 'Active Channel'}
+                        {isCompleted(exam) ? 'Redacted' : 'Active Channel'}
                      </span>
-                     {exam.status === 'completed' && <CheckCircle className="text-emerald-500" size={24} />}
+                     {isCompleted(exam) && <CheckCircle className="text-emerald-500" size={24} />}
                   </div>
                   
                   <h3 className="text-2xl font-black text-slate-900 mb-3 group-hover:text-indigo-600 transition-colors uppercase leading-none">{exam.title}</h3>
@@ -219,7 +231,7 @@ export default function Dashboard() {
                   </p>
                   
                   <div className="mt-auto space-y-4">
-                    {exam.status === 'completed' ? (
+                    {isCompleted(exam) ? (
                       <button
                         onClick={() => setSelectedInspectContestId(exam.id)}
                         className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-slate-900 hover:bg-indigo-600 text-white flex justify-center items-center gap-2 active:scale-95 shadow-indigo-100"
@@ -231,7 +243,7 @@ export default function Dashboard() {
                         onClick={() => checkAndStartExam(exam.id)}
                         className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-indigo-600 hover:bg-slate-900 text-white flex justify-center items-center gap-3 active:scale-95 group-hover:shadow-indigo-200"
                       >
-                        Establish Uplink <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                        {exam.my_status === 'active' ? 'Resume Uplink' : 'Establish Uplink'} <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
                       </button>
                     )}
                   </div>

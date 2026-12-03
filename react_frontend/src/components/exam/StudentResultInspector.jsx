@@ -3,7 +3,6 @@ import { X, Award, Code, BookOpen, AlertCircle, FileText, CheckCircle2, ChevronR
 import api from '../../services/api';
 
 export default function StudentResultInspector({ contestId, studentId, onClose }) {
-  const [session, setSession] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [essay, setEssay] = useState(null);
   const [activeTab, setActiveTab] = useState('essay'); // essay, code
@@ -26,7 +25,6 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
       });
       
       const sessionData = sessRes.data;
-      setSession(sessionData);
       
       // 2. Fetch submissions
       try {
@@ -35,7 +33,7 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
         if (subRes.data.length > 0) {
           setSelectedSub(subRes.data[0]);
         }
-      } catch (err) {
+      } catch {
         console.warn("No code submissions found for session:", sessionData.session_id);
       }
 
@@ -44,12 +42,12 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
         const essayRes = await api.get(`/sessions/${sessionData.session_id}/upload_essay/`);
         setEssay(essayRes.data);
         setActiveTab('essay');
-      } catch (err) {
+      } catch {
         // No essay found, default to code tab if submissions exist
         setActiveTab('code');
       }
       
-    } catch (err) {
+    } catch {
       setError("No grading evaluation records discovered for this contest.");
     } finally {
       setLoading(false);
@@ -317,7 +315,7 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
                             <ChevronRight size={14} className="text-indigo-500" /> Granular Grader Ledger
                          </h4>
                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {selectedSub.test_results?.map((tr, idx) => {
+                            {selectedSub.test_results?.map((tr) => {
                                const isPrivate = tr.test_case_name.toLowerCase().includes('private') || tr.test_case_name.toLowerCase().includes('stress');
                                return (
                                   <div 
