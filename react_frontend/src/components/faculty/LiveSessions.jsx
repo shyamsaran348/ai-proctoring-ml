@@ -78,7 +78,10 @@ export default function LiveSessions({ onDeepDive }) {
                 <tr key={s.session_id} className="text-xs hover:bg-slate-50/60">
                   <td className="px-6 py-3 font-black text-slate-800">{s.student}</td>
                   <td className="px-3 py-3 text-slate-500 truncate max-w-[160px]">{s.contest || 'Practice'}</td>
-                  <td className="px-3 py-3 font-mono text-slate-600">{formatClock(s.seconds_left)}</td>
+                  <td className="px-3 py-3 font-mono text-slate-600">
+                    {formatClock(s.seconds_left)}
+                    {s.paused && <span className="ml-2 text-[9px] font-black uppercase text-amber-600 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded">Paused</span>}
+                  </td>
                   <td className="px-3 py-3">
                     {s.live ? (
                       <span className={`px-2 py-0.5 rounded-lg border text-[10px] font-black ${riskTone(s.risk)}`}>

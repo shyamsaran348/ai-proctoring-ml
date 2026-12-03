@@ -123,7 +123,7 @@ Do not return any markdown formatting outside of the JSON object. Output raw JSO
 """
 
     # 4. Invoke Gemini API
-    model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-1.5-flash"))
+    model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
     try:
         response = model.generate_content(
             [doc_part, prompt],

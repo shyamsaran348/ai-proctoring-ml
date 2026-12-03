@@ -25,6 +25,7 @@ export default function ExamDesigner({ contestId, onClose }) {
   const [isSaving, setIsSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadResult, setUploadResult] = useState(null); // { source, count, warning }
   const [bankSearch, setBankSearch] = useState('');
   const matchesSearch = (text) => (text || '').toLowerCase().includes(bankSearch.trim().toLowerCase());
   const { toast } = useToast();
@@ -47,7 +48,12 @@ export default function ExamDesigner({ contestId, onClose }) {
       });
       if (res.data.success) {
         setUploadSuccess(true);
-        toast.success("Syllabus parsed and MCQs generated successfully.");
+        setUploadResult({ source: res.data.source, count: res.data.questions?.length || 0, warning: res.data.warning });
+        if (res.data.source === 'gemini') {
+          toast.success(`Gemini generated ${res.data.questions.length} questions from the document.`);
+        } else {
+          toast.warn(res.data.warning || 'Template questions added (not AI-generated).', 7000);
+        }
         await fetchStructure();
       } else {
         toast.error("Syllabus parsing failed: " + (res.data.error || "Unknown error"));
@@ -186,7 +192,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       </div>
                       <div>
                          <h4 className="text-xs font-black text-slate-800 uppercase tracking-tight">AI MCQ Synthesizer</h4>
-                         <p className="text-[9px] font-semibold text-slate-400">Generate exam questions via Gemini AI</p>
+                         <p className="text-[9px] font-semibold text-slate-400">Gemini AI from a PDF/TXT (needs GEMINI_API_KEY; otherwise template questions)</p>
                       </div>
                    </div>
                    
@@ -206,10 +212,10 @@ export default function ExamDesigner({ contestId, onClose }) {
                             <CheckCircle size={18} />
                          </div>
                          <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">
-                            MCQs Synthesized!
+                            {uploadResult?.source === 'gemini' ? 'AI Questions Added' : 'Template Questions Added'}
                          </p>
                          <p className="text-[9px] font-medium text-slate-400 italic text-center px-4">
-                            5 advanced topics added directly to active sequencing sequence.
+                            {uploadResult?.count || 0} questions added to this exam{uploadResult?.source === 'gemini' ? ' from your document.' : ' (not AI-generated). Review them before publishing.'}
                          </p>
                          <button 
                             type="button" 
@@ -223,7 +229,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       <label className="group relative flex flex-col items-center justify-center py-6 px-4 bg-white/80 hover:bg-white rounded-2xl border-2 border-dashed border-slate-200 hover:border-indigo-400 cursor-pointer transition-all duration-300">
                          <input 
                             type="file" 
-                            accept=".pdf,.doc,.docx,.txt"
+                            accept=".pdf,.txt,.md"
                             onChange={handleFileUpload} 
                             className="hidden" 
                          />
@@ -234,7 +240,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                             Drop reference document here
                          </p>
                          <p className="text-[9px] font-semibold text-slate-400 mt-1">
-                            Accepts PDF, DOCX or TXT (Max 10MB)
+                            Accepts PDF or TXT
                          </p>
                       </label>
                    )}

@@ -9,9 +9,37 @@ import cv2
 # backend correctly fuses metrics, updates the proctoring pulse, 
 # and eventually triggers the Automated Termination (Iron Curtain).
 
-BASE_URL = "http://localhost:8000/api"
-SESSION_ID = "sentinel-prime-test"
+import os
+import secrets
+import sys
+
+BASE_URL = os.getenv("SENTINEL_BASE_URL", "http://localhost:8000/api")
 STUDENT_ID = "sentinel_student"
+
+# --- Fixtures via the ORM (same database as the running server) ---------------
+# The API requires an authenticated student who owns the session, so the script
+# creates/refreshes a local test account and session instead of calling anonymously.
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(ROOT, "django_backend"))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "coding_exam_system.settings")
+import django  # noqa: E402
+
+django.setup()
+from django.contrib.auth.models import User  # noqa: E402
+from exams.models import ExamSession  # noqa: E402
+
+PASSWORD = secrets.token_urlsafe(12)
+student, _ = User.objects.get_or_create(username=STUDENT_ID, defaults={"email": f"{STUDENT_ID}@example.test"})
+student.set_password(PASSWORD)
+student.save()
+ExamSession.objects.filter(session_id="sentinel-prime-test").delete()
+SESSION_ID = "sentinel-prime-test"
+ExamSession.objects.create(session_id=SESSION_ID, student=student, status="active", time_remaining=3600)
+
+http = requests.Session()
+login = http.post(f"{BASE_URL}/login/", json={"email": STUDENT_ID, "password": PASSWORD})
+if not login.ok:
+    sys.exit(f"Login failed ({login.status_code}): {login.text[:200]}")
 
 # Generate a base64 dummy image for enrollment and verification
 def get_dummy_base64_image():
@@ -36,7 +64,7 @@ enroll_payload = {
     "image": image_b64
 }
 try:
-    enroll_resp = requests.post(enroll_url, json=enroll_payload)
+    enroll_resp = http.post(enroll_url, json=enroll_payload)
     print(f"      Biometric Enrollment: {enroll_resp.json()}")
 except Exception as e:
     print(f"      Enrollment Error: {e}")
@@ -48,7 +76,7 @@ verify_payload = {
     "image": image_b64
 }
 try:
-    verify_resp = requests.post(verify_url, json=verify_payload)
+    verify_resp = http.post(verify_url, json=verify_payload)
     print(f"      Face Verification: {verify_resp.json()}")
 except Exception as e:
     print(f"      Verification Error: {e}")
@@ -68,7 +96,7 @@ def simulate_pulse(risk=0.1, audio=0.1, faces=1):
         }
     }
     try:
-        resp = requests.post(f"{BASE_URL}/sessions/{SESSION_ID}/frame/", json=payload)
+        resp = http.post(f"{BASE_URL}/sessions/{SESSION_ID}/frame/", json=payload)
         return resp.json()
     except Exception as e:
         return {"error": str(e)}

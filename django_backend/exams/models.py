@@ -323,10 +323,37 @@ class ExamSession(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     is_submitted = models.BooleanField(default=False)
     last_command = models.CharField(max_length=50, default='NONE') # For real-time instructions
+    # Faculty PAUSE stops the exam clock: total paused time, plus the start of an ongoing pause.
+    paused_at = models.DateTimeField(null=True, blank=True)
+    paused_seconds = models.IntegerField(default=0)
     suspicious_activities = models.JSONField(default=list, blank=True)
     tab_switches = models.IntegerField(default=0)
     copy_paste_attempts = models.IntegerField(default=0)
     right_click_attempts = models.IntegerField(default=0)
+
+    @property
+    def is_paused(self):
+        return self.paused_at is not None
+
+    def seconds_left(self, now=None):
+        """Remaining exam time. `time_remaining` holds the allotted duration; elapsed
+        time excludes any period the session was paused by faculty."""
+        allotted = int(self.time_remaining or 0)
+        if not self.start_time:
+            return allotted
+        now = now or timezone.now()
+        paused = self.paused_seconds + ((now - self.paused_at).total_seconds() if self.paused_at else 0)
+        elapsed = (now - self.start_time).total_seconds() - paused
+        return max(0, int(allotted - elapsed))
+
+    def pause(self):
+        if self.paused_at is None:
+            self.paused_at = timezone.now()
+
+    def resume(self):
+        if self.paused_at is not None:
+            self.paused_seconds += int((timezone.now() - self.paused_at).total_seconds())
+            self.paused_at = None
 
     def add_security_event(self, event_type, description=""):
         self.suspicious_activities.append({"type": event_type, "description": description})

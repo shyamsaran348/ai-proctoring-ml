@@ -99,6 +99,10 @@ export default function ExamArena() {
       setIsPaused(false);
       setIsLocked(false);
       setLockReason(null);
+      // Resync with the server clock, which excluded the paused interval.
+      api.get(`/sessions/${sessionId}/`)
+        .then(res => { if (typeof res.data.seconds_left === 'number') setTimeLeft(res.data.seconds_left); })
+        .catch(() => {});
     } else if (cmd === 'TERMINATE') {
       // Close the session server-side so it cannot simply be re-entered.
       api.post(`/sessions/${sessionId}/submit/`, { finalize: true })
@@ -145,6 +149,12 @@ export default function ExamArena() {
         setSessionData(res.data);
         // Server-side countdown, so reloading the page cannot restart the clock
         setTimeLeft(typeof res.data.seconds_left === 'number' ? res.data.seconds_left : (res.data.time_remaining || 3600));
+        if (res.data.is_paused) {
+          // Reloaded while a proctor has the session paused: stay locked.
+          setIsPaused(true);
+          setIsLocked(true);
+          setLockReason('FACULTY_PAUSED_SESSION');
+        }
         
         const hasProblems = (res.data.problems && res.data.problems.length > 0) || !!res.data.problem;
         if (res.data.contest_type === 'mcq') {

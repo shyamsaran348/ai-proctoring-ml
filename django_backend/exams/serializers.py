@@ -205,6 +205,7 @@ class ExamSessionSerializer(serializers.ModelSerializer):
     # Server-computed countdown: `time_remaining` holds the allotted duration and is never
     # decremented, so the clock is derived from start_time to survive page reloads.
     seconds_left = serializers.SerializerMethodField(read_only=True)
+    is_paused = serializers.BooleanField(read_only=True)
     mcqs = serializers.SerializerMethodField(read_only=True)
     descriptive_questions = serializers.SerializerMethodField(read_only=True)
 
@@ -212,17 +213,12 @@ class ExamSessionSerializer(serializers.ModelSerializer):
         model = ExamSession
         fields = [
             'id', 'session_id', 'problem', 'problem_id', 'contest_id', 'problems', 'start_time', 'end_time',
-            'time_remaining', 'seconds_left', 'status', 'is_submitted', 'contest_type', 'contest_title', 'mcqs', 'descriptive_questions'
+            'time_remaining', 'seconds_left', 'is_paused', 'status', 'is_submitted', 'contest_type', 'contest_title', 'mcqs', 'descriptive_questions'
         ]
         read_only_fields = ['id', 'session_id', 'start_time', 'end_time', 'status', 'is_submitted']
 
     def get_seconds_left(self, obj):
-        from django.utils import timezone as dj_tz
-        allotted = int(obj.time_remaining or 0)
-        if not obj.start_time:
-            return allotted
-        elapsed = (dj_tz.now() - obj.start_time).total_seconds()
-        return max(0, int(allotted - elapsed))
+        return obj.seconds_left()  # excludes time paused by faculty
 
     def get_problems(self, obj):
         if obj.contest:

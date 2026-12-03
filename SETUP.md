@@ -77,6 +77,16 @@ python manage.py createsuperuser
 # (Follow the prompts to set username, email, and password)
 ```
 
+## Step 5b: Environment Settings (`django_backend/.env`)
+See `django_backend/env.example`. Relevant keys:
+- `FACULTY_INVITE_CODE`: required to register a faculty (staff) account from the SPA's *Proctor* tab. Leave it empty to disable faculty self-registration; accounts made with `createsuperuser` or the Django admin can still log in.
+- `GEMINI_API_KEY` (optional) and `GEMINI_MODEL` (default `gemini-2.5-flash`): AI essay grading and AI MCQ generation. Without a key, essays are saved for **manual faculty grading** (no score is ever invented), and MCQ generation adds clearly labelled *template* questions.
+
+After pulling, apply migrations (`0015` adds the pause-aware exam clock):
+```bash
+cd django_backend && python manage.py migrate
+```
+
 ## Step 6: Running the Server
 Start the Django development server:
 

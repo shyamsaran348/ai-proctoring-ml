@@ -107,9 +107,10 @@ ENABLE_MONGODB = os.getenv('ENABLE_MONGODB', 'false').lower() == 'true'
 if ENABLE_MONGODB:
     import mongoengine
     MONGODB_NAME = os.getenv('MONGODB_NAME', 'coding_exam_db')
-    MONGODB_USERNAME = os.getenv('MONGODB_USERNAME', 'shyaamsundar2310422_db_user')
-    MONGODB_PASSWORD = os.getenv('MONGODB_PASSWORD', 'IFP123$$')
-    MONGODB_CLUSTER = os.getenv('MONGODB_CLUSTER', 'cluster0.8jdoj1f.mongodb.net')
+    # Credentials come from the environment only (never commit defaults).
+    MONGODB_USERNAME = os.getenv('MONGODB_USERNAME', '')
+    MONGODB_PASSWORD = os.getenv('MONGODB_PASSWORD', '')
+    MONGODB_CLUSTER = os.getenv('MONGODB_CLUSTER', '')
 
     # Construct MongoDB connection string with database name
     # Format: mongodb+srv://username:password@cluster/database?retryWrites=true&w=majority
