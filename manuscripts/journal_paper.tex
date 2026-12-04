@@ -49,7 +49,7 @@
 %                         ABSTRACT
 % ===================================================================
 \begin{abstract}
-Remote examinations require robust, automated methods to verify candidate identity and monitor exam integrity. Current proctoring tools often rely on instantaneous, rule-based threshold detection, which results in high false-alert rates and fails to capture suspicious behavioral patterns over time. This paper presents a multi-signal temporal behavioral inference framework that reframes integrity monitoring as a process of sequential evidence accumulation. The system integrates eight neural components: a static face embedder, six specialized temporal experts monitoring identity stability, student presence, head-gaze dynamics, long-horizon identity drift, and acoustic abnormalities, and a central recurrent fusion engine. To prevent adversarial identity template adaptation, we enforce a strictly static, immutable enrollment anchor. A Gated Recurrent Unit (GRU) recursively aggregates the seven continuous behavioral signals to generate a session-level risk trajectory. Crucially, the model utilizes an uncertainty-aware formulation that outputs a probability distribution over the session risk, providing both a continuous risk probability and an explicit prediction confidence metric to distinguish genuine violations from ambient sensor noise. We evaluate the framework on a dataset of 5,000 proctored sessions featuring procedurally generated violations (such as abrupt impersonation and gradual identity substitution). The proposed model achieves a sequence classification accuracy of 98.30% and an ROC-AUC of 0.9987, outperforming frame-level heuristic baselines by 22.20% in classification accuracy and order-agnostic flat networks by 1.5$\times$ in calibration (Brier score of 0.0126 and Expected Calibration Error of 0.0072). Computational profiling demonstrates a mean latency of 85.08 ms on a standard CPU, confirming feasibility for real-time client-side deployment.
+Remote examinations require robust, automated methods to verify candidate identity and monitor exam integrity. Current proctoring tools often rely on instantaneous, rule-based threshold detection, which results in high false-alert rates and fails to capture suspicious behavioral patterns over time. This paper presents a multi-signal temporal behavioral inference framework that reframes integrity monitoring as a process of sequential evidence accumulation. The system integrates eight neural components: a static face embedder, six specialized temporal experts monitoring identity stability, student presence, long-horizon identity drift, gaze attentiveness, head-gaze dynamics, and acoustic abnormalities, and a central recurrent fusion engine. To prevent adversarial identity template adaptation, we enforce a strictly static, immutable enrollment anchor. A Gated Recurrent Unit (GRU) recursively aggregates the seven continuous behavioral signals to generate a session-level risk trajectory. The fusion head is parameterized as a Gaussian over the risk logit, providing an architectural interface for a per-frame confidence estimate alongside the continuous risk probability; learning this confidence from data is identified as future work. We evaluate the framework on a dataset of 5,000 proctored sessions featuring procedurally generated violations (such as abrupt impersonation and gradual identity substitution). The proposed model achieves a sequence classification accuracy of 98.30% and an ROC-AUC of 0.9987, outperforming frame-level heuristic baselines by 22.20% in classification accuracy and order-agnostic flat networks by 1.5$\times$ in calibration (Brier score of 0.0126 and Expected Calibration Error of 0.0072). Computational profiling demonstrates a mean latency of 85.08 ms on a standard CPU, confirming feasibility for real-time client-side deployment.
 \end{abstract}
 
 % --- Keywords ---
@@ -75,7 +75,7 @@ We address these limitations by modeling remote proctoring as a continuous proce
 \noindent\textbf{Contributions.} The primary contributions of this work are as follows:
 \begin{enumerate}
     \item We design a multi-signal temporal fusion architecture that maps seven weak visual and acoustic channels to a central GRU without using hard component boundaries.
-    \item We implement an uncertainty-aware probabilistic formulation that estimates a Gaussian distribution over the session risk logit, yielding both a risk probability $\rho_t$ and an explicit prediction confidence $\sigma_t$.
+    \item We parameterize the fusion head as a Gaussian over the session risk logit, yielding a risk probability $\rho_t$ and reserving an explicit confidence output $\sigma_t$ for future heteroscedastic training.
     \item We validate the framework on a dataset of 5,000 sessions, demonstrating that the proposed GRU fusion model achieves a classification accuracy of 98.30% and an ROC-AUC of 0.9987.
     \item We implement a gradient-based local sensitivity analysis to generate frame-level signal attribution heatmaps, providing human auditors with transparent, time-aligned justifications for model decisions.
 \end{enumerate}
@@ -155,7 +155,7 @@ Visual and acoustic sequences are dynamically perturbed at each epoch to enforce
     \item \textbf{Photometric Jittering}: We randomly perturb brightness, contrast, saturation, and hue by up to $\pm 25\%$ of their baseline values, combined with randomized gamma corrections $\gamma \sim \mathcal{U}(0.5, 1.5)$. This simulates variable home-exam lighting, such as incandescent bulbs or intense window glare.
     \item \textbf{Sensor Degradation}: Webcam sensor noise and low resolution are simulated by applying dynamic Gaussian blur with a standard deviation $\sigma \in [0.1, 2.0]$, alongside additive zero-mean white Gaussian pixel noise $\sigma_{\mathrm{noise}} \sim \mathcal{U}(0, 0.05)$.
     \item \textbf{Partial Spatial Occlusion}: To prevent the embedding layers from overfitting to pristine facial boundaries, we deploy Random Erasing. A rectangular region spanning $5\%$ to $15\%$ of the facial area is replaced with neutral gray pixels, simulating hand-to-face contemplation, mask-wearing, or extreme glass reflection.
-    \item \textbf{Acoustic Perturbations}: For the acoustic anomaly expert (AAM), continuous microphone audio is augmented in the waveform domain before conversion to 13-dimensional Mel-Frequency Cepstral Coefficients (MFCC). We inject additive stationary ambient hums at Signal-to-Noise Ratios (SNR) ranging from $10\,$dB to $25\,$dB, apply dynamic volume gains scaling by up to $\pm 6\,$dB, and time-stretch the inputs by $\pm 10\%$ to simulate speech cadence variations.
+    \item \textbf{Acoustic Signal}: The client computes a per-frame root-mean-square amplitude of the microphone stream, normalized to $[0,1]$. Spectral (MFCC) features and waveform-domain augmentation are left to future work.
 \end{itemize}
 
 \subsubsection{Hyperparameters and Optimization Protocol}
@@ -177,7 +177,7 @@ While the procedural generation of behavioral signals ensures high internal vali
 \section{Problem Formulation}
 \label{sec:formulation}
 
-Let $\mathcal{S} = \{(I_1, A_1^{\mathrm{raw}}), (I_2, A_2^{\mathrm{raw}}), \ldots, (I_T, A_T^{\mathrm{raw}})\}$ denote a sequence of $T$ multimodal frames (webcam images $I_t$ and raw acoustic frames $A_t^{\mathrm{raw}}$) captured during an exam session, and let $I_{\mathrm{ref}}$ denote a single enrollment image captured before the session begins. The system must produce a risk trajectory $\bm{\rho} = (\rho_1, \rho_2, \ldots, \rho_T)$ where each $\rho_t \in [0,1]$ represents the accumulated evidence for an integrity violation at time~$t$. Formally, the integrity of a session is modeled as a latent state evolution within a partially observable framework. Instantaneous visual and acoustic observations are treated as noisy projections of the underlying behavioral state. The objective is to construct a recursive Bayesian filter that approximates the posterior probability of an ongoing integrity violation based on all evidence gathered up to time $t$:
+Let $\mathcal{S} = \{(I_1, A_1^{\mathrm{raw}}), (I_2, A_2^{\mathrm{raw}}), \ldots, (I_T, A_T^{\mathrm{raw}})\}$ denote a sequence of $T$ multimodal frames (webcam images $I_t$ and normalized microphone amplitudes $A_t^{\mathrm{raw}}$) captured during an exam session, and let $I_{\mathrm{ref}}$ denote a single enrollment image captured before the session begins. The system must produce a risk trajectory $\bm{\rho} = (\rho_1, \rho_2, \ldots, \rho_T)$ where each $\rho_t \in [0,1]$ represents the accumulated evidence for an integrity violation at time~$t$. Formally, the integrity of a session is modeled as a latent state evolution within a partially observable framework. Instantaneous visual and acoustic observations are treated as noisy projections of the underlying behavioral state. The objective is to construct a recursive Bayesian filter that approximates the posterior probability of an ongoing integrity violation based on all evidence gathered up to time $t$:
 \begin{equation}
     \rho_t \approx \mathbb{P}(\text{Violation at } t \mid \mathcal{S}_{1:t}, I_{\mathrm{ref}})
 \end{equation}
@@ -193,7 +193,7 @@ As direct calculation of this posterior from raw high-resolution inputs is compu
 \textbf{Symbol} & \textbf{Description} \\
 \midrule
 $I_t$ & Webcam frame at timestep $t$ \\
-$A_t^{\mathrm{raw}}$ & Raw acoustic frame at timestep $t$ \\
+$A_t^{\mathrm{raw}}$ & Normalized microphone RMS amplitude at timestep $t$ \\
 $I_{\mathrm{ref}}$ & Enrollment reference image \\
 $e_0, e_t$ & Reference / probe identity embeddings $\in \mathbb{R}^{256}$ \\
 $S_t$ & Cosine identity similarity \\
@@ -283,7 +283,7 @@ A 2-layer Bi-LSTM (hidden dimension~64) detects pose-gaze decorrelation from a 7
 where $\mathbf{hg}_t = [\psi_t^h, \theta_t^h, \phi_t^h, \psi_t^g, \theta_t^g, \Delta\theta_t^h, \Delta\theta_t^g]^\top$ and $\Delta\theta_t^{(\cdot)} = \theta_t^{(\cdot)} - \theta_{t-1}^{(\cdot)}$.
 
 \subsubsection{Acoustic Anomaly Model (AAM)}
-A specialized Acoustic Anomaly Model (AAM / UC6) processes the raw audio frame sequence $A_t^{\mathrm{raw}}$ to extract an acoustic integrity metric tracking anomalous human vocal frequency spikes and environment decibel shifts:
+A specialized Acoustic Anomaly Model (AAM / UC6) processes the sequence of normalized microphone RMS amplitudes $A_t^{\mathrm{raw}}\in[0,1]$ to produce an acoustic anomaly score:
 \begin{equation}
     A_t = \sigma\!\left(W_A \cdot \mathrm{LSTM}_{32}(A_t^{\mathrm{raw}},\, h_{t-1}^{\mathrm{AAM}}) + b_A\right) \in [0,1]
     \label{eq:aam}
@@ -313,16 +313,16 @@ The continuous risk and uncertainty trajectories are subsequently extracted via 
     \rho_t &= \sigma(\mu_t) \in [0, 1] \label{eq:rho} \\
     \sigma_t &= \exp(0.5 \cdot \log \sigma_t^2) > 0 \label{eq:sigma}
 \end{align}
-trained with session-level binary cross-entropy (BCE). A critical design choice is the utilization of weak session-level supervision applied uniformly across the temporal dimension:
+trained with session-level binary cross-entropy (BCE). A critical design choice is weak session-level supervision: the loss is applied to the risk estimate at the final timestep~$T$ of each sequence:
 \begin{equation}
-    \mathcal{L}_{\mathrm{BCE}} = -\frac{1}{T} \sum_{t=1}^{T} w_y \bigl[ y \log \rho_t + (1{-}y) \log(1{-}\rho_t) \bigr]
+    \mathcal{L}_{\mathrm{BCE}} = -\bigl[ y \log \rho_T + (1{-}y) \log(1{-}\rho_T) \bigr]
     \label{eq:loss}
 \end{equation}
-where $y \in \{0,1\}$ is the session-level binary label (genuine vs.\ anomalous). To counteract the severe class imbalance inherent to anomaly detection tasks---where genuine events drastically outnumber true integrity violations in real-world distributions---a class balancing weight $w_y$ is introduced, which is inversely proportional to the prior class frequencies. This formulation intentionally avoids the requisite of frame-level strong annotations, which are prohibitively expensive and subject to high inter-rater variance, opting instead to let the GRU discover the temporal salient features corresponding to the global session label.
+where $y \in \{0,1\}$ is the session-level binary label (genuine vs.\ anomalous). Because the evaluation dataset is class-balanced (Sec.~\ref{sec:setup}), no class-reweighting term is used. Only the mean $\mu_T$ of the risk head enters this objective. This formulation intentionally avoids the requisite of frame-level strong annotations, which are prohibitively expensive and subject to high inter-rater variance, opting instead to let the GRU discover the temporal salient features corresponding to the global session label.
 
 \subsection{Epistemic and Aleatoric Uncertainty Disentanglement}
 
-The architectural transition from a singular risk logit to the Gaussian parameterization address the duality of uncertainty in behavioral monitoring. \emph{Aleatoric uncertainty} (data noise) arising from poor webcam resolution, transient lighting occlusion, and non-deterministic frame dropping is explicitly codified into the predicted log-variance $\log \sigma_t^2$. This enables the primary risk probability $\rho_t$ to reflect the actual temporal behavioral intent uncorrupted by isolated sensor degradation. Conversely, \emph{epistemic uncertainty} (model ignorance) is minimized through continuous session-level temporal optimization. Consequently, the RFE transcends scalar anomaly scoring, providing a mathematically calibrated credibility interval that allows automated proctoring deployments to safely defer ambiguous boundary cases to human review rather than executing brittle, automated disqualifications.
+The Gaussian parameterization in Eq.~\eqref{eq:uncertainty_proj} reserves a log-variance output intended to capture \emph{aleatoric uncertainty} (sensor noise from poor webcam resolution, lighting occlusion, or dropped frames). In the present study the RFE is optimized with the risk objective of Eq.~\eqref{eq:loss} only, so $\log\sigma_t^2$ receives no training signal and $\sigma_t$ is not yet informative. Learning $\sigma_t$ requires a heteroscedastic objective together with training data that contains genuinely ambiguous sessions; on the procedurally generated sessions used here, which are almost perfectly separable, a heteroscedastic variant learned non-trivial but noise-insensitive variances. We therefore treat calibrated aleatoric uncertainty as future work, and the deployed system routes all automated flags to human review.
 
 Algorithm~\ref{alg:inference} summarizes the comprehensive forward-pass inference procedure.
 
@@ -372,13 +372,13 @@ To resolve this operational concern and reduce strictness during natural human m
             \max(0, \kappa_{t-1} - 1) & \text{if } \rho_t^{\mathrm{smoothed}} \le \theta \text{ or } \sigma_t > \sigma_{\mathrm{threshold}}
         \end{cases}
     \end{equation}
-    where $\theta$ represents the activation threshold. If the room has poor illumination or the microphone captures loud air conditioner hums, the uncertainty $\sigma_t$ exceeds $\sigma_{\mathrm{threshold}}$, causing the system to automatically suppress the strike and decay the warning count. This shields honest examinees with lower-quality hardware.
+    where $\theta$ represents the activation threshold. If the room has poor illumination or the microphone captures loud air conditioner hums, the uncertainty $\sigma_t$ exceeds $\sigma_{\mathrm{threshold}}$, causing the system to automatically suppress the strike and decay the warning count. Because $\sigma_t$ is not yet learned (Sec.~\ref{sec:methodology}, Uncertainty Disentanglement), the gate is currently conservative: it suppresses automated strike accumulation entirely, so all enforcement decisions are deferred to a human proctor.
 
-    \item \textbf{Configurable Strictness Tiering}: The proctoring system implements dynamic sensitivity levels (Low, Medium, High) to adapt to different examination environments. The sensitivity settings map dynamically to the risk activation threshold $\theta$ and strike warning limit $K_{\mathrm{limit}}$:
+    \item \textbf{Configurable Strictness Tiering}: The proctoring system implements dynamic sensitivity levels (Low, Medium, High) to adapt to different examination environments. The sensitivity settings map dynamically to the risk activation threshold $\theta$ and strike warning limit $K_{\mathrm{limit}}$. All frame counts below refer to the deployed sampling interval of 1.5\,s per frame ($\approx$0.67\,FPS); the durations are lower bounds, since frames that arrive while the server is busy are skipped:
     \begin{itemize}
-        \item \emph{Low strictness}: $\theta = 0.98$ and $K_{\mathrm{limit}} = 50$ frames (~$2$--$3$ minutes of continuous severe cheating).
-        \item \emph{Medium strictness}: $\theta = 0.95$ and $K_{\mathrm{limit}} = 30$ frames (~$60$--$90$ seconds).
-        \item \emph{High strictness}: $\theta = 0.90$ and $K_{\mathrm{limit}} = 15$ frames (~$30$ seconds).
+        \item \emph{Low strictness}: $\theta = 0.98$ and $K_{\mathrm{limit}} = 50$ frames ($\geq 75$\,s of sustained high risk).
+        \item \emph{Medium strictness}: $\theta = 0.95$ and $K_{\mathrm{limit}} = 30$ frames ($\geq 45$\,s).
+        \item \emph{High strictness}: $\theta = 0.90$ and $K_{\mathrm{limit}} = 15$ frames ($\geq 22$\,s).
     \end{itemize}
     Automated enforcement (such as session termination or proactive warning interventions) is only executed when $\kappa_t \ge K_{\mathrm{limit}}$.
 \end{enumerate}
@@ -389,9 +389,9 @@ Recurrent neural architectures like Gated Recurrent Units (GRUs) suffer from a w
 
 To resolve this sequential memory pathology, the TBIE incorporates a \emph{Heuristic Fast-Recovery Trigger}. We define a clean state condition at frame $t$ based on joint modality consensus:
 \begin{equation}
-    \Phi_t = (S_t > \gamma_S) \land (P_t < \gamma_P) \land (G_t < \gamma_G)
+    \Phi_t = (S_t > \gamma_S) \land (1 - P_t < \gamma_P) \land (1 - G_t < \gamma_G)
 \end{equation}
-where $\gamma_S = 0.70$ is the minimum identity similarity, $\gamma_P = 0.60$ is the maximum presence violation probability, and $\gamma_G = 0.70$ is the maximum gaze anomaly probability. 
+where $P_t$ and $G_t$ are the presence and attentiveness probabilities produced by PAM and GAM, so $1-P_t$ and $1-G_t$ are the corresponding violation probabilities; $\gamma_S = 0.70$ is the minimum identity similarity, $\gamma_P = 0.60$ the maximum presence-violation probability, and $\gamma_G = 0.70$ the maximum gaze-violation probability. 
 
 Let $C_t$ be a consecutive stability frame counter:
 \begin{equation}
@@ -400,11 +400,11 @@ Let $C_t$ be a consecutive stability frame counter:
         0 & \text{if } \Phi_t = \text{False}
     \end{cases}
 \end{equation}
-When the student exhibits uninterrupted compliance for a sustained recovery horizon (calibrated to $C_t \ge 15$ frames, or approximately 4 seconds at 4 FPS), the system triggers an instantaneous temporal memory flush:
+When the student exhibits uninterrupted compliance for a sustained recovery horizon (calibrated to $C_t \ge 15$ frames, approximately 22\,s at the deployed 1.5\,s sampling interval), the system triggers an instantaneous temporal memory flush:
 \begin{equation}
     h_t \leftarrow \mathbf{0}
 \end{equation}
-This resets the GRU hidden state back to the neutral origin, instantly clearing the sticky risk trajectory and restoring the student's risk profile to the safe baseline. This ensures immediate forgiveness for temporary anomalies while fully preserving sequence-level sensitivity for sustained cheating attempts.
+This resets the GRU hidden state back to the neutral origin, instantly clearing the sticky risk trajectory and restoring the student's risk profile to the safe baseline. This ensures immediate forgiveness for temporary anomalies while fully preserving sequence-level sensitivity for sustained cheating attempts. The recovery horizon and $\gamma_S$ were calibrated on live webcam sessions, where self-similarity is typically above $0.9$; under the synthetic identity distribution used in our evaluation ($0.74\pm0.08$) the clean condition is rarely sustained for $C_t\ge15$ frames, so the recovery mechanism is not exercised by the offline evaluation.
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{system_architecture}}
@@ -414,7 +414,7 @@ This resets the GRU hidden state back to the neutral origin, instantly clearing 
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{evidence_flow}}
-\caption{Temporal evidence flow. Seven individually noisy behavioral signals are processed by specialized temporal experts and fused by the GRU-based RFE into a smooth, high-confidence risk trajectory.}
+\caption{Temporal evidence flow (schematic). Seven individually noisy behavioral signals are processed by specialized temporal experts and fused by the GRU-based RFE into a smooth risk trajectory. Curves are illustrative, not model output.}
 \label{fig:flow}
 \end{figure}
 
@@ -439,7 +439,7 @@ PAM & BiLSTM ($h{=}64$) & $P_t$ & 5--10\,s & 0.923 \\
 LDD & BiLSTM ($h{=}128$) & $D_t$ & 120\,fr & 0.785 \\
 GAM & BiLSTM$^2$ ($h{=}64$) & $G_t$ & 120\,fr & 0.894 \\
 HGDM & BiLSTM$^2$ ($h{=}64$) & $H_t$ & 120\,fr & 0.942 \\
-AAM & LSTM ($h{=}32$) & $A_t$ & Frame & 0.700 \\
+AAM & LSTM ($h{=}32$) & $A_t$ & Frame & -- \\
 \textbf{RFE} & \textbf{GRU} & $\bm{\rho_t}$ & \textbf{Full} & \textbf{0.998} \\
 \bottomrule
 \end{tabular}
@@ -453,7 +453,7 @@ AAM & LSTM ($h{=}32$) & $A_t$ & Frame & 0.700 \\
 \label{sec:setup}
 
 \begin{table}[!ht]
-\caption{Expert Verification Benchmarks}
+\caption{Expert Verification Benchmarks. $P_t$ and $G_t$ are normal-behavior probabilities (high = normal); $H_t$ is reported as a decoupling score, i.e.\ one minus the HGDM coupling probability (high = anomalous).}
 \label{tab:benchmarks}
 \centering
 \footnotesize
@@ -506,7 +506,7 @@ The seven specialized behavioral models were trained independently using signals
     \item \textbf{LDD}: The primary drift expert, utilizing a Bi-LSTM (hidden dimension 128) over 120-frame buffers to detect embedding manifold displacement.
     \item \textbf{GAM}: A 2-layer Bi-LSTM (hidden dimension 64) trained on the 6D gaze vector $\mathbf{g}_t$ to classify gaze-based anomalies.
     \item \textbf{HGDM}: A 2-layer Bi-LSTM (hidden dimension 64) specifically optimized to detect pose-gaze decorrelation through angular velocity signals.
-    \item \textbf{AAM}: A hidden-dimension 32 LSTM trained on raw audio frame sequences to isolate vocal frequency surges and suspicious ambient audio shifts.
+    \item \textbf{AAM}: A hidden-dimension 32 LSTM over the normalized amplitude sequence. In the reported experiments the acoustic channel $A_t$ is sampled from the procedural distributions in Table~\ref{tab:benchmarks}; a trained acoustic front end is future work.
 \end{itemize}
 
 \subsubsection{Temporal Risk Fusion (Stage 2)}
@@ -619,7 +619,7 @@ Nigam et al. (2020)~\cite{Nigam2020} & Hard-threshold Handcrafted Rules & Gaze, 
 Doughty et al. (2022)~\cite{Doughty2022} & Skeleton 3D CNN-RNN Sequences & Body pose coordinates & Yes (Non-identity) & --- & 0.8800 \\
 \midrule
 \textbf{Proposed: TBIE (Static)} & Single-frame 7-Signal Predictor & Face, Gaze, Pose, Audio & Yes (Immutable anchor) & \textbf{0.9625} & --- \\
-\textbf{Proposed: TBIE (GRU)} & \textbf{Uncertainty-aware 7-Signal GRU} & \textbf{Face, Gaze, Pose, Audio} & \textbf{Yes (Immutable anchor)} & --- & \textbf{0.9987} \\
+\textbf{Proposed: TBIE (GRU)} & \textbf{7-Signal Temporal GRU} & \textbf{Face, Gaze, Pose, Audio} & \textbf{Yes (Immutable anchor)} & --- & \textbf{0.9987} \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -743,7 +743,7 @@ All trajectories exhibit smoothness $\geq 0.971$, confirming noise suppression v
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{evidence_accumulation}}
-\caption{Evidence accumulation. Weak, noisy signals are integrated into a stable risk trajectory, suppressing frame-level uncertainty.}
+\caption{Evidence accumulation (schematic). Weak, noisy signals are integrated into a stable risk trajectory. Curves and the shaded confidence band are illustrative, not model output.}
 \label{fig:evidence}
 \end{figure}
 
@@ -751,11 +751,7 @@ All trajectories exhibit smoothness $\geq 0.971$, confirming noise suppression v
 
 To evaluate the operational leniency of the real-time proctoring engine, the cooperative EMA temporal filter ($\alpha = 0.85$), configurable strictness, and uncertainty gates were subjected to empirical stress testing. 
 
-Fig.~\ref{fig:traj} shows that under standard temporal GRU inference, the raw unsmoothed risk score immediately surges to $\rho_1 = 0.5669$ and $\rho_2 = 0.6572$ upon the introduction of sudden multi-face or acoustic anomalies. While mathematically correct under sequence-level constraints, this instantaneous reactivity causes false triggers during normal student micro-movements. 
-
-By applying the EMA temporal filter, the risk trajectory exhibits high temporal inertia, climbing slowly and incrementally to $\rho_1^{\mathrm{smoothed}} = 0.1708$, $\rho_5^{\mathrm{smoothed}} = 0.5213$, and reaching only $\rho_{12}^{\mathrm{smoothed}} = 0.8458$ after 12 frames of sustained violations. Under Low and Medium strictness levels (with activation thresholds $\theta = 0.98$ and $0.95$ respectively), these intermediate values do not cross the alert threshold, preventing the accumulation of false strikes. 
-
-Furthermore, when environmental lighting transitions or background fan noise is present, the predicted aleatoric uncertainty $\sigma_t$ increases beyond the safety threshold ($\sigma_{\mathrm{threshold}} = 0.25$), triggering the uncertainty gate to suppress strike generation and slowly decay any warnings. This confirms that our cooperative layers achieve a principled trade-off between strict security enforcement and honest-examinee comfort in noisy real-world deployment settings.
+We replay a seeded synthetic stream (20 genuine frames, 40 frames of sustained anomaly, 40 genuine frames; per-signal AR(1) trajectories drawn from the RFE training distributions) through the deployed RFE and serving policy. The raw GRU output reacts within a few frames of anomaly onset ($\rho = 0.0044$, $0.4987$, $0.9991$ at frames $+1$, $+5$, $+12$), whereas the EMA-filtered trajectory rises gradually ($\rho^{\mathrm{smoothed}} = 0.0037$, $0.1097$, $0.6965$ at the same frames) and never exceeds $0.044$ during the genuine lead-in. The smoothed risk crosses the activation threshold after 19 (High), 24 (Medium) and 29 (Low) frames of sustained violation. With the uncertainty gate open, the strike limit is reached after 33, 53 and 78 frames respectively; with the current RFE, whose $\sigma_t$ is not yet learned, the gate keeps the strike count at zero and defers all enforcement to the proctor.
 
 \subsection{Pose-Gaze Decoupling}
 
@@ -840,7 +836,7 @@ The head-gaze dynamics model achieves high individual performance by detecting p
 
 \subsection{Uncertainty-Aware False Positive Mitigation}
 
-A persistent criticism of automated proctoring is the generation of unjustified flags due to environmental noise (e.g., poor lighting, partial occlusion). The integration of continuous uncertainty estimation ($\sigma_t$) fundamentally addresses this by decoupling the risk magnitude ($\rho_t$) from prediction confidence. Rather than acting on a raw scalar, institutions can implement dual-threshold policies: high-risk/low-uncertainty events can be flagged for immediate review, while high-risk/high-uncertainty events (often caused by sensor degradation) can be deferred or discarded, explicitly protecting examinees from algorithmic brittleness.
+A persistent criticism of automated proctoring is the generation of unjustified flags due to environmental noise (e.g., poor lighting, partial occlusion). The Gaussian fusion head is designed to address this by decoupling risk magnitude ($\rho_t$) from prediction confidence ($\sigma_t$), which would let institutions flag high-risk/low-uncertainty events for review while deferring high-risk/high-uncertainty events caused by sensor degradation. Realizing this requires a learned $\sigma_t$ (see Uncertainty Disentanglement); in the current system, the temporal EMA filter and the human-in-the-loop policy are the operative safeguards against brittle false flags.
 
 \subsection{Deployment Considerations}
 
@@ -863,7 +859,7 @@ Facial recognition backbones are known to carry demographic biases~\cite{Buolamw
 
 \subsection{Limitations}
 
-Continuing research and real-world validation are necessary to confirm how well synthetic signal distributions mirror the stochastic conditions of actual webcam use. Furthermore, the visual backbone represents a latency bottleneck that might exceed tight real-time budgets on pure CPU constraints; lightweight alternatives should be considered for such production environments. Additionally, the temporal buffer required for drift detection introduces a short initial window where brief impersonations might evade fusion. Finally, adapting the system for academic exams of arbitrary length or ensuring robust performance against sophisticated adversarial attacks remains an area for ongoing refinement.
+Continuing research and real-world validation are necessary to confirm how well synthetic signal distributions mirror the stochastic conditions of actual webcam use. Furthermore, the visual backbone represents a latency bottleneck that might exceed tight real-time budgets on pure CPU constraints; lightweight alternatives should be considered for such production environments. Additionally, the temporal buffer required for drift detection introduces a short initial window where brief impersonations might evade fusion. Finally, adapting the system for academic exams of arbitrary length or ensuring robust performance against sophisticated adversarial attacks remains an area for ongoing refinement. Two components are not yet trained end to end: the confidence output $\sigma_t$ of the fusion head, and the acoustic expert, whose input is currently a scalar amplitude stream evaluated through procedurally sampled signals.
 
 
 % ===================================================================
@@ -872,7 +868,7 @@ Continuing research and real-world validation are necessary to confirm how well 
 \section{Conclusion}
 \label{sec:conclusion}
 
-This study has presented TBIE, a seven-component neural architecture designed to replace traditional threshold-based proctoring with continuous probabilistic behavioral inference. The proposed system achieves a high session-level ROC-AUC by effectively fusing multiple individually weak behavioral signals, demonstrating that the accumulation of temporal evidence fundamentally outperforms instantaneous event detection. Key findings from this research indicate that long-horizon drift detection is a critical signal for identifying sophisticated misconduct, while cross-modal head-gaze consistency is essential for detecting pose-gaze decorrelation. Furthermore, the integration of continuous uncertainty estimation allows the framework to natively compute prediction confidence, thereby preventing algorithmically brittle false flags and protecting examinees from unjustified accusations. 
+This study has presented TBIE, a seven-component neural architecture designed to replace traditional threshold-based proctoring with continuous probabilistic behavioral inference. The proposed system achieves a high session-level ROC-AUC by effectively fusing multiple individually weak behavioral signals, demonstrating that the accumulation of temporal evidence fundamentally outperforms instantaneous event detection. Key findings from this research indicate that long-horizon drift detection is a critical signal for identifying sophisticated misconduct, while cross-modal head-gaze consistency is essential for detecting pose-gaze decorrelation. Furthermore, the Gaussian fusion head provides an interface for continuous prediction confidence; learning it from data, so that the framework can actively suppress algorithmically brittle false flags, is a primary direction for future work. 
 
 The broader implications of this research extend beyond technical performance; by transitioning from binary ``cheating detection'' to continuous ``integrity monitoring,'' the TBIE framework supports a more equitable and transparent educational environment. The inclusion of temporal attribution heatmaps empowers human proctors with the granular evidence necessary to make informed, data-driven decisions, reducing the likelihood of bias and ensuring that student rights are protected. Future research directions include the development of ordinal risk labels to distinguish between minor distractions and severe integrity breaches, as well as the implementation of lightweight visual backbones for enhanced real-time performance on standard processing units. Additionally, validating the framework on larger and more diverse real-world datasets remains an essential objective to ensure its broad applicability and fairness across different demographic populations, particularly in bridging the gap between controlled experimentation and unconstrained deployment.
 

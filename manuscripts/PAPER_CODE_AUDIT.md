@@ -49,3 +49,26 @@ PAM, GAM and HGDM output *normal-behaviour* probabilities: training labels are 1
 5. **Frame-rate assumptions conflict.** The recovery horizon is justified as "15 frames ≈ 4 s at 4 FPS", but the strike tiers ("50 frames ≈ 2–3 min", "15 frames ≈ 30 s") imply about 0.3–0.5 FPS. The deployed client samples every 1.5 s (≈0.67 FPS), so 15 recovery frames ≈ 22 s.
 6. **Head-gaze table semantics.** The journal's benchmark table lists H_t genuine N(0.12, 0.08) / anomalous N(0.35, 0.15) (high = anomalous). The deployed HGDM outputs high = normal, and the RFE was trained with genuine H ≈ 0.92.
 7. **Reported headline metrics vs current artifacts.** The papers report ROC-AUC 0.9987 / 0.9992 and ECE 0.0072, which come from Phase-13 artifacts (`calibration_results.txt`). The currently deployed RFE recipe (v4) reaches ROC-AUC 1.000 on its own data, and the uncommitted `7signal_results.txt` changed ECE 0.000141 → 0.000562 after a retrain on Jul 27. The paper should state which model and dataset produced each number.
+
+---
+
+## D. Provenance of the headline results (found 2026-12-04; author decision needed)
+
+The tracked result artifacts show that the headline numbers in **both** papers come from a **4-signal** experiment (S, U, P, D), not from the 6-signal (conference) or 7-signal (journal) system they are attributed to:
+
+| Reported in paper | Value | Source artifact | Model inputs |
+|---|---|---|---|
+| Session ROC-AUC / PR-AUC / Brier (abstracts, results, conclusions) | 0.9987 / 0.9988 / 0.0126 | `ml/uc5_risk_fusion/noisy_ablation_results.txt` ("Full 4-Signal Baseline") | 4 (`RiskFusionGRU(input_dim=4)`) |
+| Leave-one-out ablation (conference: "full 6-signal system"; journal Table `tab:ablation`: "Full (7-signal)") | −IDE .9972, −IIM .9921, −PAM .9923, −LDD .9547 | same file | 4 |
+| Journal ablation row −AAM | .9960 / ΔAUC −.0027 | **no artifact in the repository** | — |
+| Journal ablation: GAM / HGDM rows | — | absent (the 4-signal run cannot ablate them) | — |
+| Baseline comparison B1–B5 | e.g. B1 0.8212, B3 0.9969 | `ml/uc5_risk_fusion/baseline_comparison_results.txt` | 4 |
+| Calibration ECE / Brier / Rel. / Res. | 0.0072 / 0.0126 / 0.0015 / 0.2384 | `ml/uc5_risk_fusion/calibration_results.txt` (`evaluate_calibration.py`) | 4 |
+
+The 7-signal model actually deployed (`train_rfe_v4.py`) scores ROC-AUC 1.000 on its own generator, which is a different and trivially separable dataset.
+
+Options:
+1. **Re-run the evaluations on the 6- and 7-signal pipelines** (ablation, baselines, calibration) on a dataset with realistic class overlap, then replace the numbers. This is the most defensible option, and the only one that keeps the papers' central claims.
+2. **Relabel** the reported results as a 4-signal (S, U, P, D) study. Drop the −AAM row, and state that GAM/HGDM/AAM contributions are not quantified. This is accurate, but weakens the 6/7-signal narrative.
+
+Either way, the journal's −AAM ablation row (.9960) should not be published as it stands.
