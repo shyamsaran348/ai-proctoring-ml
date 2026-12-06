@@ -2,7 +2,7 @@
 
 **Status (2026-12-04):** C1 (Option A), C2 (Option A, except the ablation sentence), C3, C4, C5, C6, C7 (caption note), C8 (resolved: every RFE trainer uses final-step, unweighted BCE) and C10 have been **applied** to both `.tex` files, and both PDFs were recompiled. Schematic figures (`evidence_flow`, `evidence_accumulation`, `ieee_evidence_accumulation`) are now captioned as illustrative, because their risk and σ curves come from hand-written formulas, not model output.
 
-**C9 is NOT applied. It needs an author decision; see `PAPER_CODE_AUDIT.md` §D.** The C2 sentence explaining the AAM ablation row was withheld because that row has no source artifact.
+**C9 applied (2026-12-05).** The author chose to re-run all experiments (option 1 in `PAPER_CODE_AUDIT.md` §D) and to report a stabilized-recipe robustness check alongside them. Every fusion number in both papers is now produced by `ml/uc5_risk_fusion/run_paper_experiments.py` and `run_robustness_recipe.py`, and is read from `ml/uc5_risk_fusion/paper_results/*.json`. See `PAPER_CODE_AUDIT.md` §E.
 Evidence for every item is in `PAPER_CODE_AUDIT.md`. Line numbers refer to the files as of commit `aa0cddfc`.
 
 Each item has a **severity**:

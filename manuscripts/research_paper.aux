@@ -26,29 +26,25 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Probabilistic Risk Fusion}{3}{subsection.3.3}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Temporal evidence accumulation (schematic) showing individual noisy signals (Stage 1) and the fused recurrent risk trajectory $\rho _t$ (Stage 2). Curves and the shaded confidence band are illustrative, not model output.}}{3}{figure.2}\protected@file@percent }
 \newlabel{fig:evidence_accum}{{2}{3}{Temporal evidence accumulation (schematic) showing individual noisy signals (Stage 1) and the fused recurrent risk trajectory $\rho _t$ (Stage 2). Curves and the shaded confidence band are illustrative, not model output}{figure.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces System Component Specifications and Performance}}{3}{table.1}\protected@file@percent }
-\newlabel{tab:components}{{I}{3}{System Component Specifications and Performance}{table.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces System Components. ROC-AUC of each component's signal for session classification on the 6-signal test set: per frame, and after a single-signal GRU over the session (mean of 5 seeds).}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:components}{{I}{3}{System Components. ROC-AUC of each component's signal for session classification on the 6-signal test set: per frame, and after a single-signal GRU over the session (mean of 5 seeds)}{table.1}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{3}{section.4}\protected@file@percent }
 \newlabel{sec:setup}{{IV}{3}{Experimental Setup}{section.4}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Procedural Session Generation}{3}{subsection.4.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Generative Signal Distributions and Session Specifications}}{4}{table.2}\protected@file@percent }
-\newlabel{tab:dataset_specs}{{II}{4}{Generative Signal Distributions and Session Specifications}{table.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Measured Per-Frame Signal Distributions, Mean (s.d.)}}{4}{table.2}\protected@file@percent }
+\newlabel{tab:dataset_specs}{{II}{4}{Measured Per-Frame Signal Distributions, Mean (s.d.)}{table.2}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Behavioral Anomaly Classes}{4}{subsection.4.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {V}Results}{4}{section.5}\protected@file@percent }
 \newlabel{sec:results}{{V}{4}{Results}{section.5}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Signal Ablation Analysis}{4}{subsection.5.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Comparison Against Baselines}{4}{subsection.5.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Probability Calibration and Stability}{4}{subsection.5.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Comparative Classification and Calibration Metrics Across Models}}{5}{table.3}\protected@file@percent }
-\newlabel{tab:comparative_results}{{III}{5}{Comparative Classification and Calibration Metrics Across Models}{table.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Empirical evaluation showing (a) baseline model comparisons (ROC-AUC and Brier Score), and (b) inferred risk trajectories $\rho _t$ across different behavioral classes.}}{5}{figure.3}\protected@file@percent }
-\newlabel{fig:perf_results}{{3}{5}{Empirical evaluation showing (a) baseline model comparisons (ROC-AUC and Brier Score), and (b) inferred risk trajectories $\rho _t$ across different behavioral classes}{figure.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces (a)~Session-level ROC-AUC of the baselines and of the GRU and MLP under both training recipes (mean over 5 seeds). (b)~Mean inferred risk trajectories $\rho _t$ of the seed-42 GRU (standard recipe) for each class of the test set.}}{5}{figure.3}\protected@file@percent }
+\newlabel{fig:perf_results}{{3}{5}{(a)~Session-level ROC-AUC of the baselines and of the GRU and MLP under both training recipes (mean over 5 seeds). (b)~Mean inferred risk trajectories $\rho _t$ of the seed-42 GRU (standard recipe) for each class of the test set}{figure.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Probability Calibration and Stability}{5}{subsection.5.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Computational and Latency Profiles}{5}{subsection.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Temporal Interpretability}{5}{subsection.5.5}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Head pose and gaze decoupling dynamics. Normal behavior exhibits strong correlation, whereas visual anomalies create measurable distribution shifts.}}{5}{figure.4}\protected@file@percent }
 \newlabel{fig:pose_gaze_decoupling}{{4}{5}{Head pose and gaze decoupling dynamics. Normal behavior exhibits strong correlation, whereas visual anomalies create measurable distribution shifts}{figure.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces System Complexity Breakdown (CPU)}}{5}{table.4}\protected@file@percent }
-\newlabel{tab:complexity}{{IV}{5}{System Complexity Breakdown (CPU)}{table.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Temporal Interpretability}{5}{subsection.5.5}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {VI}Discussion}{5}{section.6}\protected@file@percent }
 \newlabel{sec:discussion}{{VI}{5}{Discussion}{section.6}{}}
 \citation{Buolamwini2018}
@@ -67,6 +63,10 @@
 \bibcite{Guo2017}{13}
 \bibcite{Paszke2019}{14}
 \bibcite{Buolamwini2018}{15}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Comparative Classification and Calibration Metrics on the 6-Signal Test Set. Learned models: mean over 5 seeds (ROC-AUC $\pm $ s.d.); reliability and resolution from the seed-42 model.}}{6}{table.3}\protected@file@percent }
+\newlabel{tab:comparative_results}{{III}{6}{Comparative Classification and Calibration Metrics on the 6-Signal Test Set. Learned models: mean over 5 seeds (ROC-AUC $\pm $ s.d.); reliability and resolution from the seed-42 model}{table.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces System Complexity Breakdown (CPU)}}{6}{table.4}\protected@file@percent }
+\newlabel{tab:complexity}{{IV}{6}{System Complexity Breakdown (CPU)}{table.4}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {VII}Ethics and Limitations}{6}{section.7}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {VIII}Conclusion}{6}{section.8}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{References}{6}{section*.1}\protected@file@percent }

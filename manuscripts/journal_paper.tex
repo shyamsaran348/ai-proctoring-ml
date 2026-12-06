@@ -49,7 +49,7 @@
 %                         ABSTRACT
 % ===================================================================
 \begin{abstract}
-Remote examinations require robust, automated methods to verify candidate identity and monitor exam integrity. Current proctoring tools often rely on instantaneous, rule-based threshold detection, which results in high false-alert rates and fails to capture suspicious behavioral patterns over time. This paper presents a multi-signal temporal behavioral inference framework that reframes integrity monitoring as a process of sequential evidence accumulation. The system integrates eight neural components: a static face embedder, six specialized temporal experts monitoring identity stability, student presence, long-horizon identity drift, gaze attentiveness, head-gaze dynamics, and acoustic abnormalities, and a central recurrent fusion engine. To prevent adversarial identity template adaptation, we enforce a strictly static, immutable enrollment anchor. A Gated Recurrent Unit (GRU) recursively aggregates the seven continuous behavioral signals to generate a session-level risk trajectory. The fusion head is parameterized as a Gaussian over the risk logit, providing an architectural interface for a per-frame confidence estimate alongside the continuous risk probability; learning this confidence from data is identified as future work. We evaluate the framework on a dataset of 5,000 proctored sessions featuring procedurally generated violations (such as abrupt impersonation and gradual identity substitution). The proposed model achieves a sequence classification accuracy of 98.30% and an ROC-AUC of 0.9987, outperforming frame-level heuristic baselines by 22.20% in classification accuracy and order-agnostic flat networks by 1.5$\times$ in calibration (Brier score of 0.0126 and Expected Calibration Error of 0.0072). Computational profiling demonstrates a mean latency of 85.08 ms on a standard CPU, confirming feasibility for real-time client-side deployment.
+Remote examinations require robust, automated methods to verify candidate identity and monitor exam integrity. Current proctoring tools often rely on instantaneous, rule-based threshold detection, which results in high false-alert rates and fails to capture suspicious behavioral patterns over time. This paper presents a multi-signal temporal behavioral inference framework that reframes integrity monitoring as a process of sequential evidence accumulation. The system integrates eight neural components: a static face embedder, six specialized temporal experts monitoring identity stability, student presence, long-horizon identity drift, gaze attentiveness, head-gaze dynamics, and acoustic abnormalities, and a central recurrent fusion engine. To prevent adversarial identity template adaptation, we enforce a strictly static, immutable enrollment anchor. A Gated Recurrent Unit (GRU) recursively aggregates the seven continuous behavioral signals to generate a session-level risk trajectory. The fusion head is parameterized as a Gaussian over the risk logit, providing an architectural interface for a per-frame confidence estimate alongside the continuous risk probability; learning this confidence from data is identified as future work. We evaluate the fusion engine on 5,000 procedurally generated sessions spanning seven anomaly classes (identity, presence, gaze and acoustic), in which every individual signal is weak (frame-level ROC-AUC 0.55--0.63). Trained with validation-based early stopping and gradient clipping, the GRU reaches an ROC-AUC of $0.9952 \pm 0.0028$ and an accuracy of 98.2\% over five seeds. It outperforms a frame-level threshold rule (0.747) and an order-agnostic flat network (0.988), with less than half the latter's Brier score (0.0155) and calibration error (ECE 0.0110). Under a fixed 60-epoch schedule the GRU is unstable across seeds ($0.976 \pm 0.012$) and falls behind the flat network; we report both results. Ablations show that the drift, gaze and acoustic channels are each indispensable for their anomaly classes.
 \end{abstract}
 
 % --- Keywords ---
@@ -76,7 +76,7 @@ We address these limitations by modeling remote proctoring as a continuous proce
 \begin{enumerate}
     \item We design a multi-signal temporal fusion architecture that maps seven weak visual and acoustic channels to a central GRU without using hard component boundaries.
     \item We parameterize the fusion head as a Gaussian over the session risk logit, yielding a risk probability $\rho_t$ and reserving an explicit confidence output $\sigma_t$ for future heteroscedastic training.
-    \item We validate the framework on a dataset of 5,000 sessions, demonstrating that the proposed GRU fusion model achieves a classification accuracy of 98.30% and an ROC-AUC of 0.9987.
+    \item We evaluate the fusion engine on 5,000 sessions with seven anomaly classes, over five seeds and two training recipes, with leave-one-out, gaze, sequence-length, noise and calibration analyses. A converged GRU reaches ROC-AUC 0.9952 from signals that are individually near chance. We also show that this advantage depends on the training recipe.
     \item We implement a gradient-based local sensitivity analysis to generate frame-level signal attribution heatmaps, providing human auditors with transparent, time-aligned justifications for model decisions.
 \end{enumerate}
 
@@ -103,7 +103,7 @@ Research into temporal modeling for anomaly detection has spanned various domain
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{literature_comparison}}
-\caption{Conceptual comparison of proctoring paradigms. Rule-based and static CNN approaches provide baseline protection, but temporal memory models (LSTM/GRU) significantly enhance detection of temporally evolving anomalies. Our system integrates multi-signal evidence over the full session duration.}
+\caption{Reported performance of proctoring paradigms. The first four bars are representative literature values on their own datasets; the TBIE bar is our 7-signal GRU (standard recipe) on synthetic data. The values are not directly comparable.}
 \label{fig:lit_comp}
 \end{figure}
 
@@ -120,26 +120,16 @@ The deployment of AI in educational settings necessitates high levels of interpr
 
 \subsection{Dataset Description}
 
-The evaluation of the Temporal Behavioral Inference Engine (TBIE) is conducted using a hybrid multi-source dataset specifically engineered to capture the nuances of high-stakes proctoring environments. The dataset comprises 5,000 unique exam sessions, each containing 120 frames recorded at a target inference rate of 30\,FPS (${\approx}4$\,s per session). These sessions are partitioned into various behavioral categories, including genuine participation and several classes of integrity violations such as impersonation, identity drift, and gaze-based anomalies.
+The system has two kinds of data. The identity expert (\textbf{IDE}) is trained on real face images: VGGFace2~\cite{Cao2018} (about 3.31~million images of 9,131 identities with wide variation in pose, age and illumination), aligned with MTCNN to $160{\times}160$ crops and used to fine-tune a ResNet-50 embedder with a triplet objective. The fusion experiments reported in Section~\ref{sec:results}, by contrast, operate on \emph{expert-output streams}, the seven per-frame scores $(S_t, U_t, P_t, D_t, G_t, H_t, A_t)$ that the experts emit, and these streams are generated procedurally. No recorded video or audio enters the fusion evaluation.
 
-To ensure an authentic identity foundation for proctoring, the identity-related components (\textbf{IDE} and \textbf{LDD}) utilize the \textbf{VGGFace2} dataset~\cite{Cao2018}. VGGFace2 is a large-scale face imagery collection containing approximately 3.31 million images across 9,131 unique identities, exhibiting significant variations in pose, age, and illumination. For this study, the images were pre-processed using a Multi-task Cascaded Convolutional Network (MTCNN) to extract facial bounding boxes and align facial landmarks to a standardized $160{\times}160$ resolution. A ResNet-50 backbone, initially pre-trained on ImageNet, was subsequently fine-tuned using a triplet loss objective to maximize the inter-session discriminability across thousands of unique individuals.
-
-For the \textbf{Presence and Attentiveness Model (PAM)}, the synthetic baseline is augmented by a dedicated \textbf{Recorded Video Dataset (RVD)}. The RVD consists of proprietary MP4 sessions captured at 720p resolution across a diverse cohort of volunteers. These sessions capture authentic face-camera entrance and exit events, as well as natural head movement patterns. The RVD reflects heterogeneous indoor environments with variable illumination intensities (ranging from 150 to 600 lux) and realistic background clutter, providing a robust validation set for presence detection under authentic conditions.
-
-The remaining behavioral signals---Identity Instability ($U$), Gaze ($G$), and Head-Gaze Dynamics ($H$)---are generated through a sophisticated procedural signal modeling process. Each session $j$ is initialized with a mean behavioral state $\mu_j$ and evolved through a first-order autoregressive AR(1) process to ensure temporal smoothness:
+The fusion dataset comprises 5,000 sessions of $T{=}120$ frames each (4\,s at the 30\,FPS inference rate), balanced between 2,500 genuine and 2,500 anomalous sessions. Every channel is drawn from a clipped first-order autoregressive process around a class-dependent mean:
 \begin{equation}
-    x_t = \phi\, x_{t-1} + (1{-}\phi)\,\mu + \epsilon_t, \quad \epsilon_t \sim \mathcal{N}(0, \sigma^2)
+    x_t = \phi\, x_{t-1} + (1{-}\phi)\,\mu + \epsilon_t, \quad \epsilon_t \sim \mathcal{N}\!\big(0, \sigma^2(1{-}\phi^2)\big)
     \label{eq:ar1}
 \end{equation}
-where $\phi{=}0.85$ is the temporal autocorrelation factor selected to empirically mirror the smooth but stochastic movement patterns observed in actual webcam feeds. Specifically, the \textbf{Synthetic Gaze} signals ($G_t$) are modeled to reflect realistic behavioral signatures. Genuine attentive behavior is simulated as stable AR(1) fluctuations around the screen center. Conversely, \textbf{scanning behavior} is modeled as a cyclic sideways search pattern using oscillating yaw components with a period of approximately 2.5\,s, while \textbf{phone-usage signatures} are introduced as sustained downward pitch deflections ($\mu_{\text{pitch}} < -20^\circ$) with increased variance.
+with $\phi{=}0.85$, so that the stationary standard deviation is $\sigma$ and successive frames are strongly correlated, as webcam-derived scores are. The class signatures are built from three operations on these processes: mean shifts (e.g.\ the identity similarity of an impersonator), linear ramps (the drift score of a gradual substitution) and block drops (an absence or a glance away). Two further perturbations approximate sensor imperfections in \emph{all} sessions, genuine ones included: \emph{noise bursts}, which add $\mathcal{U}(-m, m)$ noise to 3--10\% of frames ($m$ between 0.1 and 0.3), and \emph{block drops} of 2--5 frames in the presence channel. Genuine sessions also contain one to three brief glances away (2--6 frames) and microphone clicks, so that gaze and acoustic evidence overlaps between classes at the frame level.
 
-To further approximate real-world environmental conditions, the generative pipeline incorporates three specific stochastic perturbation types:
-\begin{enumerate}
-    \item \emph{Noise Bursts}: Modeling transient lighting shifts and sensor gain fluctuations through additive Gaussian noise $\epsilon_{\text{burst}} \sim \mathcal{N}(0, 0.1)$.
-    \item \emph{Block Drops}: Simulating temporary camera occlusions by setting signal confidence to zero for $5{\pm}2$ contiguous frames.
-    \item \emph{Random-Walk Drift}: Mimicking gradual user displacement relative to the camera center through a Brownian motion process.
-\end{enumerate}
-This multi-layered data generation strategy ensures that the TBIE is trained and evaluated on data that is both technically controlled and behaviorally authentic, providing a robust testbed for temporal fusion.
+Gaze anomalies follow the behaviours described in the taxonomy (Table~\ref{tab:classes}): side-monitor scanning is a cyclic attentiveness dip with a 75-frame period (2.5\,s) and depth 0.25--0.45, accompanied by mild head-gaze decoupling; phone use is a sustained segment of 40--80 frames with low attentiveness ($\mu{=}0.50$) and strong decoupling ($\mu{=}0.40$). An acoustic anomaly consists of one to three segments of 15--40 frames with elevated acoustic score ($\mu{=}0.45$). The identity and presence classes reuse the generator of our earlier four-signal study unchanged, so that results are comparable across the two. The generator is seeded and released with the code (\texttt{generate\_multisignal\_dataset.py}).
 
 \subsection{Data Preprocessing, Augmentation, and Robustness Training}
 \label{subsec:preprocessing_aug}
@@ -159,7 +149,7 @@ Visual and acoustic sequences are dynamically perturbed at each epoch to enforce
 \end{itemize}
 
 \subsubsection{Hyperparameters and Optimization Protocol}
-The deep sequential models are trained on a high-performance workstation equipped with dual NVIDIA RTX 4090 GPUs. The visual anchor embedder is fine-tuned using a Triplet Margin Loss objective ($m=0.3$) utilizing semi-hard negative mining. The recurrent temporal experts (LSTMs/BiLSTMs) and the Gated Recurrent Fusion Engine (RFE GRU) are optimized utilizing the AdamW optimizer ($\beta_1=0.9$, $\beta_2=0.999$, weight decay $\lambda=10^{-4}$). The initial learning rate is set to $\eta = 10^{-3}$ and modulated via a Cosine Annealing scheduler decaying to $\eta_{\mathrm{min}} = 10^{-5}$ over 150 training epochs. Training is completed using a batch size of 64 sequences (each sequence $T=120$ frames). To prevent overfitting, we apply Spatial Dropout ($p=0.3$) to raw feature vectors, recurrent dropout ($p=0.4$) to hidden transitions, and employ early stopping with a patience of 15 epochs monitored against the validation Brier Score.
+The deep sequential models are trained on a high-performance workstation equipped with dual NVIDIA RTX 4090 GPUs. The visual anchor embedder is fine-tuned using a Triplet Margin Loss objective ($m=0.3$) utilizing semi-hard negative mining. The recurrent temporal experts (LSTMs/BiLSTMs) are optimized with AdamW ($\beta_1=0.9$, $\beta_2=0.999$, weight decay $10^{-4}$). The Risk Fusion Engine used in all fusion experiments is trained on CPU with the \emph{standard recipe}: Adam with learning rate $10^{-3}$, cosine annealing over 60 epochs, batch size 64, binary cross-entropy on the final-step logit, a stratified 80/20 train/test split (random state 42) and no early stopping. Every fusion result is reported as mean $\pm$ standard deviation over five training seeds (42--46) on the same test split. Section~\ref{subsec:robustness} repeats the key comparisons with a stabilized recipe.
 
 \subsection{Ethical and Practical Rationale for Synthetic Modeling}
 
@@ -322,7 +312,7 @@ where $y \in \{0,1\}$ is the session-level binary label (genuine vs.\ anomalous)
 
 \subsection{Epistemic and Aleatoric Uncertainty Disentanglement}
 
-The Gaussian parameterization in Eq.~\eqref{eq:uncertainty_proj} reserves a log-variance output intended to capture \emph{aleatoric uncertainty} (sensor noise from poor webcam resolution, lighting occlusion, or dropped frames). In the present study the RFE is optimized with the risk objective of Eq.~\eqref{eq:loss} only, so $\log\sigma_t^2$ receives no training signal and $\sigma_t$ is not yet informative. Learning $\sigma_t$ requires a heteroscedastic objective together with training data that contains genuinely ambiguous sessions; on the procedurally generated sessions used here, which are almost perfectly separable, a heteroscedastic variant learned non-trivial but noise-insensitive variances. We therefore treat calibrated aleatoric uncertainty as future work, and the deployed system routes all automated flags to human review.
+The Gaussian parameterization in Eq.~\eqref{eq:uncertainty_proj} reserves a log-variance output intended to capture \emph{aleatoric uncertainty} (sensor noise from poor webcam resolution, lighting occlusion, or dropped frames). In the present study the RFE is optimized with the risk objective of Eq.~\eqref{eq:loss} only, so $\log\sigma_t^2$ receives no training signal and $\sigma_t$ is not yet informative. Learning $\sigma_t$ requires a heteroscedastic objective together with training data that contains genuinely ambiguous sessions; on the almost perfectly separable sessions of our earlier generator, a heteroscedastic variant learned non-trivial but noise-insensitive variances. We therefore treat calibrated aleatoric uncertainty as future work, and the deployed system routes all automated flags to human review.
 
 Algorithm~\ref{alg:inference} summarizes the comprehensive forward-pass inference procedure.
 
@@ -425,22 +415,22 @@ This resets the GRU hidden state back to the neutral origin, instantly clearing 
 \end{figure}
 
 \begin{table}[!ht]
-\caption{Component Summary}
+\caption{Component Summary. AUC: session-classification ROC-AUC of each component's signal on the 7-signal test set, per frame (Fr.) and after a single-signal GRU over the session (Seq., mean of 5 seeds).}
 \label{tab:summary}
 \centering
 \footnotesize
-\begin{tabular}{@{}lllcc@{}}
+\begin{tabular}{@{}lllccc@{}}
 \toprule
-\textbf{Comp.} & \textbf{Architecture} & \textbf{Output} & \textbf{Horizon} & \textbf{AUC} \\
+\textbf{Comp.} & \textbf{Architecture} & \textbf{Out.} & \textbf{Horizon} & \textbf{Fr.} & \textbf{Seq.} \\
 \midrule
-IDE & ResNet-50 & $S_t$ & Frame & 0.640 \\
-IIM & LSTM ($h{=}32$) & $U_t$ & 5--10\,s & 0.650 \\
-PAM & BiLSTM ($h{=}64$) & $P_t$ & 5--10\,s & 0.923 \\
-LDD & BiLSTM ($h{=}128$) & $D_t$ & 120\,fr & 0.785 \\
-GAM & BiLSTM$^2$ ($h{=}64$) & $G_t$ & 120\,fr & 0.894 \\
-HGDM & BiLSTM$^2$ ($h{=}64$) & $H_t$ & 120\,fr & 0.942 \\
-AAM & LSTM ($h{=}32$) & $A_t$ & Frame & -- \\
-\textbf{RFE} & \textbf{GRU} & $\bm{\rho_t}$ & \textbf{Full} & \textbf{0.998} \\
+IDE & ResNet-50 & $S_t$ & Frame & .561 & .719 \\
+IIM & LSTM ($h{=}32$) & $U_t$ & 5--10\,s & .586 & .677 \\
+PAM & BiLSTM ($h{=}64$) & $P_t$ & 5--10\,s & .545 & .631 \\
+LDD & BiLSTM ($h{=}128$) & $D_t$ & 120\,fr & .628 & .724 \\
+GAM & BiLSTM$^2$ ($h{=}64$) & $G_t$ & 120\,fr & .617 & .749 \\
+HGDM & BiLSTM$^2$ ($h{=}64$) & $H_t$ & 120\,fr & .591 & .659 \\
+AAM & LSTM ($h{=}32$) & $A_t$ & Frame & .549 & .618 \\
+\textbf{RFE} & \textbf{GRU} & $\bm{\rho_t}$ & \textbf{Full} & --- & \textbf{.976} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -453,44 +443,46 @@ AAM & LSTM ($h{=}32$) & $A_t$ & Frame & -- \\
 \label{sec:setup}
 
 \begin{table}[!ht]
-\caption{Expert Verification Benchmarks. $P_t$ and $G_t$ are normal-behavior probabilities (high = normal); $H_t$ is reported as a decoupling score, i.e.\ one minus the HGDM coupling probability (high = anomalous).}
+\caption{Measured Per-Frame Signal Distributions in the 7-Signal Dataset (mean and s.d.\ over all frames) and Frame-Level ROC-AUC of Each Signal. $S_t$, $P_t$ and $G_t$ are high for normal behavior; $U_t$, $D_t$, $H_t$ (decoupling score) and $A_t$ are high for anomalous behavior.}
 \label{tab:benchmarks}
 \centering
 \footnotesize
-\begin{tabular}{@{}lcc@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-\textbf{Signal} & \textbf{Genuine} & \textbf{Anomalous} \\
+\textbf{Signal} & \textbf{Genuine} & \textbf{Anomalous} & \textbf{Frame AUC} \\
 \midrule
-$S_t$ (Identity) & $\mathcal{N}(0.75, 0.15)$ & $\mathcal{N}(0.65, 0.15)$ \\
-$U_t$ (Instability) & $\mathcal{N}(0.15, 0.10)$ & $\mathcal{N}(0.25, 0.10)$ \\
-$P_t$ (Presence) & $\mathcal{N}(0.85, 0.10)$ & $\mathcal{N}(0.75, 0.15)$ \\
-$D_t$ (Drift) & $\mathcal{N}(0.08, 0.06)$ & $\mathcal{N}(0.18, 0.10)$ \\
-$G_t$ (Gaze) & $\mathcal{N}(0.80, 0.12)$ & $\mathcal{N}(0.55, 0.18)$ \\
-$H_t$ (Head-Gaze) & $\mathcal{N}(0.12, 0.08)$ & $\mathcal{N}(0.35, 0.15)$ \\
-$A_t$ (Audio) & $\mathcal{N}(0.12, 0.08)$ & $\mathcal{N}(0.40, 0.15)$ \\
+$S_t$ (Identity) & 0.75 (0.14) & 0.71 (0.16) & 0.561 \\
+$U_t$ (Instability) & 0.15 (0.10) & 0.19 (0.12) & 0.586 \\
+$P_t$ (Presence) & 0.83 (0.13) & 0.80 (0.17) & 0.545 \\
+$D_t$ (Drift) & 0.08 (0.06) & 0.13 (0.10) & 0.628 \\
+$G_t$ (Gaze) & 0.78 (0.14) & 0.69 (0.21) & 0.617 \\
+$H_t$ (Head-Gaze) & 0.13 (0.08) & 0.18 (0.12) & 0.591 \\
+$A_t$ (Audio) & 0.12 (0.08) & 0.15 (0.12) & 0.549 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Behavioral Class Taxonomy}
 
-The dataset is balanced: 2\,500 genuine and 2\,500 anomalous sessions. The anomalous set comprises four equal classes (12.5\% each), as defined in Table~\ref{tab:classes}.
+The dataset is balanced: 2\,500 genuine and 2\,500 anomalous sessions. The anomalous set comprises seven classes of 357 or 358 sessions each (about 7.1\% of the dataset per class), as defined in Table~\ref{tab:classes}. The six-signal configuration used in the companion conference study omits the acoustic class and channel. As Table~\ref{tab:benchmarks} shows, every signal is weak on its own: frame-level ROC-AUCs lie between 0.545 and 0.628.
 
 \begin{table}[!ht]
-\caption{Behavioral Anomaly Classes}
+\caption{Behavioral Classes of the 7-Signal Dataset}
 \label{tab:classes}
 \centering
 \footnotesize
-\begin{tabular}{@{}llp{3.5cm}@{}}
+\begin{tabular}{@{}llp{3.3cm}@{}}
 \toprule
 \textbf{Class} & \textbf{Primary Signals} & \textbf{Behavioral Signature} \\
 \midrule
-Genuine & Baseline & Stable identity, natural movement, silent room \\
-Abrupt Imperson. & IDE, IIM, LDD & Hard identity switch at $t{\approx}60$ \\
-Sophisticated Drift & LDD alone & Gradual substitution; IIM quiet \\
-Presence Absence & PAM, IDE & Extended camera frame departure \\
-Flickering Subst. & All & Rapid identity alternation \\
-Acoustic Anomaly & AAM alone & Sustained ambient vocal chatter or mic spikes \\
+Genuine & Baseline & Stable identity; brief glances; mic clicks \\
+Abrupt Imperson. & IDE, IIM, LDD & Identity switch at $t\in[40,80)$ \\
+Sophisticated Drift & LDD, IDE & Gradual substitution; IIM quiet \\
+Presence Absence & PAM, IDE, GAM & 20--50 frame camera departure \\
+Flickering Subst. & All & Rapid, noisy identity alternation \\
+Side-Monitor Scan & GAM, HGDM & Cyclic gaze dips, 2.5\,s period \\
+Phone Usage & GAM, HGDM & 40--80 frames of low gaze, decoupled head \\
+Acoustic Anomaly & AAM alone & 1--3 segments of background speech \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -510,7 +502,7 @@ The seven specialized behavioral models were trained independently using signals
 \end{itemize}
 
 \subsubsection{Temporal Risk Fusion (Stage 2)}
-Once the experts achieved domain-specific convergence, their frozen outputs were passed to the Risk Fusion Engine (RFE). The GRU-based fusion layer was optimized for 20 epochs using the session-level loss function defined in Eq.~\ref{eq:loss}, employing an AdamW optimizer with a linear learning rate warm-up and cosine annealing. This stage ensures that the global integrity decision is informed by the long-term interaction between heterogeneous behavioral dimensions.
+The Risk Fusion Engine is trained on the seven expert-output streams with the session-level binary cross-entropy objective of Eq.~\ref{eq:loss}, using the standard recipe of Section~\ref{subsec:preprocessing_aug}. It learns how evidence from heterogeneous behavioral dimensions should be combined over time.
 \subsection{Evaluation Metrics}
 
 Given the binary classification framing at the session level, the evaluation is formalized using four core metrics. The continuous risk output is assessed via the ROC-AUC and the Area Under the Precision-Recall Curve (PR-AUC). Due to the prevalence of the negative (genuine) class in operational proctoring, PR-AUC provides a more conservative and informative assessment of false-positive resilience.
@@ -524,88 +516,98 @@ Predictive calibration is also evaluated using the Brier Score and Expected Cali
 \section{Results}
 \label{sec:results}
 
-The evaluation of the Temporal Behavioral Inference Engine (TBIE) reveals high classification accuracy and predictive calibration under the multi-modal testbed. However, it is vital to emphasize that these reported metrics primarily validate architectural consistency under controlled temporal conditions rather than claim unconstrained deployment-grade real-world accuracy. Real-world exam environments exhibit a high degree of non-stationarity, lighting perturbations, and human behavioral variability that are only partially captured by our synthetic and cohort-based sequences. Thus, these empirical figures should be interpreted as an upper bound of theoretical architectural performance under clean, annotated sequence conditions.
+All fusion results use the 7-signal dataset of Section~\ref{sec:dataset}: 4,000 training and 1,000 test sessions (500 genuine). They are means $\pm$ standard deviations over five training seeds. Analyses of a single trained model (per-class rates, calibration bins, trajectories and failure cases) use the seed-42 model, which is fixed in advance. With ROC-AUC 0.955, it is also the weakest of the five seeds. These figures validate the architecture under controlled conditions; they are not estimates of deployment accuracy.
+
+The 7-signal GRU reaches ROC-AUC $0.9760 \pm 0.0122$, PR-AUC $0.9839 \pm 0.0078$, Brier score $0.0430 \pm 0.0184$ and accuracy $95.4 \pm 1.3\%$ at a 0.5 threshold. The spread comes from optimization rather than the data: two seeds reach 0.988, while seed 42 stops at 0.955 (Section~\ref{subsec:robustness}). At a 0.5 threshold, the seed-42 model flags 2.4\% of genuine sessions and detects at least 96\% of every identity, presence and phone-use class, 81\% of side-monitor scanning sessions and 53\% of acoustic anomalies.
 
 \subsection{Signal Ablation}
 
-Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} present the leave-one-out ablation results across the seven modular behavioral channels. Removing LDD produces the largest drop ($\Delta\mathrm{AUC} = {-}0.0440$, $\Delta\mathrm{Brier} = {+}0.0693$), confirming that long-horizon drift detection is the most critical component. LDD is the only expert accumulating 120~frames of embedding displacement, making it uniquely capable of detecting slow substitution that short-window models miss entirely.
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} report leave-one-out ablations, in which one channel is zeroed during training and testing. Two channels stand out. Removing the acoustic channel costs the most ($\Delta\mathrm{AUC} = {-}0.0873$), because $A_t$ is the only carrier of evidence for the acoustic class: without it, that class is indistinguishable from genuine sessions. Removing LDD causes the second-largest and the most consistent drop ($\Delta\mathrm{AUC} = {-}0.0237$, s.d.\ 0.0063), because drift is the only channel that separates gradual substitution from genuine behavior. Removing HGDM costs ${-}0.0107$. Removing GAM changes little ($-0.0006$), because the decoupling score $H_t$ carries much of the same gaze evidence (the gaze ablation below isolates it).
 
-As visualized in Fig.~\ref{fig:ablation}, removing the LDD expert causes a sharp drop in performance, demonstrating that tracking long-term displacement is critical to intercepting slow user substitutions. Notably, the removal of the Acoustic Anomaly Model (AAM) results in a modest statistical drop in global sequence AUC ($\Delta\mathrm{AUC} = -0.0027$). This small margin should not be misconstrued as modal redundancy. While visual signals (pose, gaze, identity) represent highly correlated spatial structures that dominate the overall sequence metrics, the acoustic channel serves as an orthogonal, high-entropy safety barrier. In real-world proctoring, suspicious vocal communication is an episodic, visual-independent violation. The AAM is architecturally vital because it provides an independent safety layer designed to capture auditory violations to which a visual-only proctoring engine is fundamentally blind, rather than acting as a dominant driver of spatial pose accuracy.
+Removing $S_t$, $U_t$ or $P_t$ \emph{raises} the mean AUC by 0.003--0.009. These differences are smaller than the seed-to-seed standard deviation of the full model (0.0122). They indicate that, in this generator, the identity and presence channels are largely redundant given the drift channel. They do not show that these channels are harmful.
 
 \begin{table}[!ht]
-\caption{Leave-One-Out Signal Ablation}
+\caption{Leave-One-Out Signal Ablation (7-signal; mean over 5 seeds)}
 \label{tab:ablation}
 \centering
 \footnotesize
-\begin{tabular}{@{}lccccc@{}}
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Configuration} & \textbf{AUC} & \textbf{$\Delta$AUC} & \textbf{PR-AUC} & \textbf{$\Delta$PR} & \textbf{Brier} \\
+\textbf{Configuration} & \textbf{AUC ($\pm$ s.d.)} & \textbf{$\Delta$AUC} & \textbf{PR-AUC} & \textbf{Brier} \\
 \midrule
-\textbf{Full (7-signal)} & \textbf{.9987} & --- & \textbf{.9988} & --- & \textbf{.0126} \\
-$-$ IDE ($S_t$) & .9972 & $-.0015$ & .9977 & $-.0011$ & .0169 \\
-$-$ IIM ($U_t$) & .9921 & $-.0066$ & .9942 & $-.0047$ & .0248 \\
-$-$ PAM ($P_t$) & .9923 & $-.0064$ & .9934 & $-.0054$ & .0309 \\
-$-$ AAM ($A_t$) & .9960 & $-.0027$ & .9966 & $-.0022$ & .0154 \\
-$-$ \textbf{LDD} ($D_t$) & \textbf{.9547} & $\mathbf{-.0440}$ & \textbf{.9624} & $\mathbf{-.0365}$ & \textbf{.0819} \\
+\textbf{Full (7-signal)} & \textbf{.9760} $\pm$ .0122 & --- & \textbf{.9839} & \textbf{.0430} \\
+$-$ IDE ($S_t$) & .9841 $\pm$ .0055 & $+.0082$ & .9891 & .0322 \\
+$-$ IIM ($U_t$) & .9849 $\pm$ .0060 & $+.0090$ & .9894 & .0334 \\
+$-$ PAM ($P_t$) & .9788 $\pm$ .0088 & $+.0028$ & .9852 & .0577 \\
+$-$ GAM ($G_t$) & .9754 $\pm$ .0118 & $-.0006$ & .9806 & .0538 \\
+$-$ HGDM ($H_t$) & .9652 $\pm$ .0224 & $-.0107$ & .9746 & .0574 \\
+$-$ \textbf{LDD} ($D_t$) & \textbf{.9523} $\pm$ .0063 & $\mathbf{-.0237}$ & \textbf{.9626} & \textbf{.0801} \\
+$-$ \textbf{AAM} ($A_t$) & \textbf{.8887} $\pm$ .0530 & $\mathbf{-.0873}$ & \textbf{.9235} & \textbf{.1032} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{ablation}}
-\caption{Signal ablation. Removing LDD causes the largest drop ($\Delta$AUC$\,{=}\,{-}0.041$), confirming the primacy of long-horizon drift detection.}
+\caption{Signal ablation: change in ROC-AUC when one channel is removed (mean $\pm$ s.d.\ over 5 seeds). The acoustic channel is the sole carrier of the acoustic class; drift gives the most consistent loss among the visual channels.}
 \label{fig:ablation}
 \end{figure}
 
 \subsection{Gaze Signal Ablation}
 
-To quantify the contribution of gaze modeling, a 4-signal baseline ($S, U, P, D$) was compared against a 5-signal model with GAM on a gaze-enriched dataset (Table~\ref{tab:ablation_gaze}). The $+0.4475$~AUC improvement demonstrates that gaze is indispensable for non-identity anomalies.
+To isolate the gaze channel, a GRU on the identity and presence signals ($S, U, P, D$) is compared with one that also receives $G_t$ (Table~\ref{tab:ablation_gaze}). Both are trained on the full 7-signal dataset. They are evaluated on the whole test set and on the \emph{gaze subset}: the genuine, side-monitor scanning and phone-use test sessions. Without gaze, the model is at chance on the gaze subset (0.510). With gaze, it reaches 0.993, confirming that gaze anomalies are invisible to the identity and presence experts.
 
 \begin{table}[!ht]
-\caption{Gaze Signal Ablation}
+\caption{Gaze Signal Ablation (ROC-AUC, mean $\pm$ s.d.\ over 5 seeds)}
 \label{tab:ablation_gaze}
 \centering
 \footnotesize
 \begin{tabular}{@{}lcc@{}}
 \toprule
-\textbf{Configuration} & \textbf{Signals} & \textbf{AUC} \\
+\textbf{Signals} & \textbf{All test sessions} & \textbf{Gaze subset} \\
 \midrule
-Baseline (4-signal) & $S, U, P, D$ & 0.5512 \\
-With GAM (5-signal) & $S, U, P, D, G$ & \textbf{0.9987} \\
+$S, U, P, D$ & $0.7992 \pm 0.0060$ & $0.5099 \pm 0.0076$ \\
+$S, U, P, D, G$ & $\mathbf{0.9176} \pm 0.0007$ & $\mathbf{0.9930} \pm 0.0003$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Baseline Comparison}
 
-Evaluation is performed against four non-temporal alternatives that receive identical 7-dimensional input: (\textbf{B1}) a threshold-based rule system with tuned per-signal bounds; (\textbf{B2}) a logistic regression model operating on mean-pooled signals; (\textbf{B3}) an order-agnostic multilayer perceptron (MLP) with a flattened 840-dimensional input; and (\textbf{B4}) a basic logistic regression model utilizing only the final frame of the session.
+The GRU is compared with four alternatives that receive the same 7-signal input and the same split: (\textbf{B1}) a threshold rule that flags a session by the fraction of frames in which any channel crosses the midpoint of its training-set class means; (\textbf{B2}) logistic regression on the per-channel session means; (\textbf{B3}) a multilayer perceptron on the flattened $120{\times}7$ input, trained for the same 60 epochs over five seeds; and (\textbf{B4}) logistic regression on the final frame only.
 
 \begin{table}[!ht]
-\caption{Baseline Comparison}
+\caption{Baseline Comparison (7-signal; learned models: mean over 5 seeds)}
 \label{tab:baselines}
 \centering
 \footnotesize
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Model} & \textbf{AUC} & \textbf{$\Delta$AUC} & \textbf{PR-AUC} & \textbf{Brier} \\
+\textbf{Model} & \textbf{AUC} & \textbf{PR-AUC} & \textbf{Brier} & \textbf{ECE} \\
 \midrule
-B1: Threshold & .8212 & $-.1775$ & .8532 & .3447 \\
-B4: Last-Frame LR & .8236 & $-.1751$ & .8594 & .1662 \\
-B2: Mean + LR & .9900 & $-.0087$ & .9918 & .0330 \\
-B3: MLP (flat) & .9969 & $-.0018$ & .9972 & .0191 \\
-\textbf{Proposed: GRU} & \textbf{.9987} & --- & \textbf{.9988} & \textbf{.0126} \\
+B1: Threshold & .7471 & .7170 & .4671 & .4758 \\
+B4: Last-Frame LR & .7328 & .7941 & .2016 & .0887 \\
+B2: Mean + LR & .9793 & .9828 & .0520 & \textbf{.0180} \\
+B3: MLP (flat) & \textbf{.9859} $\pm$ .0011 & \textbf{.9896} & \textbf{.0379} & .0298 \\
+B5: GRU (proposed) & .9760 $\pm$ .0122 & .9839 & .0430 & .0407 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The threshold classifier is separated by $\Delta\mathrm{AUC} = 0.1775$. As plotted in Fig.~\ref{fig:baselines}, the proposed recurrent model (B5) achieves both the highest AUC and the lowest Brier score. The GRU's margin over the MLP (B3) is modest in AUC ($+0.0018$) but statistically significant (DeLong's test, $p < 0.01$). More crucially, as shown in Table~\ref{tab:baselines} and Fig.~\ref{fig:baselines}, the GRU yields a substantial reduction in the Brier score ($1.5{\times}$ improvement), confirming that \emph{temporal ordering} carries critical diagnostic information beyond the static magnitude of feature values alone. The MLP fundamentally cannot distinguish between a prolonged block of moderate risk signals (e.g., continuous side-glancing) and randomly distributed, instantaneous signal spikes, whereas the GRU's internal memory perfectly resolves this behavioral dichotomy.
+Session-level aggregation is what matters most. The threshold rule (0.747) and the last-frame model (0.733) are far behind every model that sees the whole session. Among these, however, the proposed GRU does \emph{not} lead under the standard recipe. The flat MLP is higher in AUC ($+0.0099$) and Brier score, and is far more stable across seeds (s.d.\ 0.0011 against 0.0122). Mean-pooled logistic regression is comparable in AUC and has the lowest ECE (Fig.~\ref{fig:baselines}). On this dataset, the gain over frame-level rules therefore comes from aggregating evidence across the session, not from modeling its temporal order. Section~\ref{subsec:robustness} tests whether the gap is an optimization effect.
+
+\begin{figure}[!ht]
+\centerline{\includegraphics[width=\columnwidth]{baselines}}
+\caption{Baseline comparison on the 7-signal test set. All session-level models far outperform the frame-level threshold and last-frame rules; under the standard recipe the flat MLP slightly outperforms the GRU.}
+\label{fig:baselines}
+\end{figure}
 
 \subsection{State-of-the-Art Literature Comparison}
 
-To establish the scientific standing of the developed system, the Temporal Behavioral Inference Engine (TBIE) is compared against four representative state-of-the-art proctoring systems described in recent literature. Table~\ref{tab:sota} summarizes the comparison across key architectural dimensions, primary modalities, drift resilience, and diagnostic performance.
+Table~\ref{tab:sota} places the system among four representative proctoring systems by architecture, modalities and drift resilience. The performance columns are copied from the cited papers, which use different datasets, protocols and metrics. They describe each system's operating regime and are \emph{not} a head-to-head comparison. The only directly comparable numbers are those in Table~\ref{tab:baselines}.
 
 \begin{table*}[!t]
-\caption{State-of-the-Art Literature Comparison}
+\caption{State-of-the-Art Literature Comparison (literature figures as reported by the cited works on their own data; not directly comparable)}
 \label{tab:sota}
 \centering
 \footnotesize
@@ -618,40 +620,37 @@ Ghizlane et al. (2019)~\cite{Ghizlane2019} & Static Template Rolling Averages & 
 Nigam et al. (2020)~\cite{Nigam2020} & Hard-threshold Handcrafted Rules & Gaze, pose, face landmarks & No & 0.8900 & --- \\
 Doughty et al. (2022)~\cite{Doughty2022} & Skeleton 3D CNN-RNN Sequences & Body pose coordinates & Yes (Non-identity) & --- & 0.8800 \\
 \midrule
-\textbf{Proposed: TBIE (Static)} & Single-frame 7-Signal Predictor & Face, Gaze, Pose, Audio & Yes (Immutable anchor) & \textbf{0.9625} & --- \\
-\textbf{Proposed: TBIE (GRU)} & \textbf{7-Signal Temporal GRU} & \textbf{Face, Gaze, Pose, Audio} & \textbf{Yes (Immutable anchor)} & --- & \textbf{0.9987} \\
+\textbf{Proposed: TBIE (GRU)} & \textbf{7-Signal Temporal GRU} & \textbf{Face, Gaze, Pose, Audio} & \textbf{Yes (Immutable anchor)} & 0.545--0.628 (per signal) & $\mathbf{0.976 \pm 0.012}$ (synthetic) \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-The comparison highlights three major scientific insights:
+The comparison highlights three points:
 \begin{enumerate}
-    \item \emph{Temporal vs.\ Static Classification}: Static threshold systems, such as Nigam et al.~\cite{Nigam2020} and Ghizlane et al.~\cite{Ghizlane2019}, operate without dynamic memory, causing frequent false alarms when transient light flickers or micro-pose jitters occur. The proposed TBIE (GRU) filters these frame-level anomalies by integrating signals over a $T=120$ temporal sequence, achieving a sequence-level AUC of $0.9987 \pm 0.0004$.
-    \item \emph{Vulnerability to Identity Drift}: Traditional face-matching engines that dynamically adapt the target template live are highly vulnerable to adversarial drift. The TBIE's strict enrollment invariant (\textbf{I2}), utilizing an immutable enrollment vector $e_0$ matched continuously via the LDD expert, mathematically eliminates identity adaptation vulnerabilities.
-    \item \emph{Multi-Signal Robustness}: While pose-only models like Doughty et al.~\cite{Doughty2022} achieve strong sequential accuracy for physical posture, they are blind to audio signals, eye gaze shifts, and identity substitution. The proposed TBIE's seven-signal fusion represents the first comprehensive framework in online proctoring that unified biometric, spatial-temporal head-gaze, and acoustic channels under a singular recurrent uncertainty-aware pipeline.
+    \item \emph{Session-level vs.\ frame-level decisions}: Frame-level threshold systems~\cite{Nigam2020, Ghizlane2019} raise an alarm on each transient spike. On our data, every individual signal is weak (frame-level AUC at most 0.628), yet aggregating 120 frames lifts session-level ROC-AUC to 0.976. The threshold rule applied to the same frames reaches only 0.747.
+    \item \emph{Vulnerability to identity drift}: Face-matching engines that adapt their template during a session can be led away from the enrolled identity. The TBIE keeps an immutable enrollment vector $e_0$ (invariant \textbf{I2}) and monitors it through the LDD expert, whose removal causes the most consistent loss among the visual channels (Table~\ref{tab:ablation}).
+    \item \emph{Multi-signal coverage}: Pose-only models such as Doughty et al.~\cite{Doughty2022} cannot see identity substitution, gaze aversion or speech. The gaze and acoustic ablations show that each of these channels is the only route to detecting its own anomaly class.
 \end{enumerate}
 
 \subsection{Error Analysis and Edge Cases}
 
-Despite high aggregate performance, an explicit analysis of edge-case failures---defined as False Positives (FP) and False Negatives (FN) relative to a tuned decision boundary at $0.5$---reveals specific limitations in the temporal representation. Qualitative review of the system's false negatives indicates they predominantly cluster around ``Sophisticated Drift'' attacks where the adversary's embedding trajectory is engineered to never deviate more than the AR(1) scalar bounds of genuine micro-movements, tricking the LDD into accumulating insufficient evidence. Conversely, false positives primarily stem from compounded, synchronous noise bursts across independent modalities that perfectly mimicked the temporal signature of a behavioral anomaly. These failure modes are qualitatively visualized in Fig.~\ref{fig:failures}.
-
-\begin{figure}[!ht]
-\centerline{\includegraphics[width=\columnwidth]{baselines}}
-\caption{Baseline comparison. The temporal GRU achieves the highest AUC~(0.9987) and lowest Brier score~(0.0126).}
-\label{fig:baselines}
-\end{figure}
+At a 0.5 threshold, the seed-42 model makes 12 false positives and 52 false negatives on the 1,000 test sessions. The errors are concentrated in the weakly signaled classes. Of the 52 missed sessions, 36 are acoustic anomalies, 10 are side-monitor scanning, 3 are abrupt impersonation, 2 are phone use and 1 is presence absence. No sophisticated-drift or flickering-substitution session is missed. Fig.~\ref{fig:failures} shows the most confident error of each kind:
+\begin{itemize}
+    \item \emph{False positive}: a genuine session at $\rho_T{=}0.98$. In the first 40 frames its identity, presence and gaze scores dip together, a pattern that resembles an anomaly onset.
+    \item \emph{False negative}: an acoustic anomaly at $\rho_T{=}0.20$. Its acoustic segments only briefly exceed the level of genuine microphone clicks, so the risk rises to about 0.5 near frame 90 and then decays.
+\end{itemize}
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{failure_modes}}
-\caption{Failure mode visualization. \emph{Left:} false positives triggered by synchronized sensor noise across multiple modalities. \emph{Right:} false negatives in sophisticated drift attacks where the identity shift remains within the AR(1) bounds of individual behavioral noise.}
+\caption{Most confident errors of the seed-42 7-signal model (test set). \emph{(a)}~False positive: a genuine session whose coincident early dips in identity, presence and gaze drive the risk to 0.98. \emph{(b)}~False negative: an acoustic anomaly whose elevated $A_t$ segments are too short and weak to sustain the risk.}
 \label{fig:failures}
 \end{figure}
 
 \subsection{Sequence Length Sensitivity}
-To evaluate the impact of temporal context on predictive accuracy, the inference window length was varied. As indicated in Table~\ref{tab:seq_len}, short-window inference struggles to distinguish sustained anomalies from transient noise. Expanding the temporal horizon monotonically improves performance, confirming that extended temporal context is essential for accumulating decisive behavioral evidence.
+Each GRU is trained and tested on the last $T$ frames of every session (Table~\ref{tab:seq_len}). Going from 30 to 60 frames raises ROC-AUC from 0.888 to 0.974. Going from 60 to 120 frames adds little (0.976), and that difference is within seed variance. The 60-frame models are also much more consistent across seeds (s.d.\ 0.0007 against 0.0122), which suggests that the longer sequences make the GRU harder to optimize rather than less informative.
 
 \begin{table}[!ht]
-\caption{Sequence Length Sensitivity}
+\caption{Sequence Length Sensitivity (mean $\pm$ s.d.\ over 5 seeds)}
 \label{tab:seq_len}
 \centering
 \footnotesize
@@ -659,30 +658,30 @@ To evaluate the impact of temporal context on predictive accuracy, the inference
 \toprule
 \textbf{Frames ($T$)} & \textbf{Duration (30\,FPS)} & \textbf{AUC} & \textbf{PR-AUC} \\
 \midrule
-30 & 1.0\,s & $0.9314 \pm 0.0052$ & 0.9401 \\
-60 & 2.0\,s & $0.9742 \pm 0.0028$ & 0.9815 \\
-120 & 4.0\,s & $0.9987 \pm 0.0004$ & 0.9988 \\
+30 & 1.0\,s & $0.8881 \pm 0.0015$ & 0.9180 \\
+60 & 2.0\,s & $0.9742 \pm 0.0007$ & 0.9819 \\
+120 & 4.0\,s & $0.9760 \pm 0.0122$ & 0.9839 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Noise Robustness}
 
-To validate the noise-suppression capabilities of the temporal fusion architecture, controlled synthetic noise was injected across component signals at varying intensities. Table~\ref{tab:noise} demonstrates that while aggressive feature-level corruption degrades performance, the architecture maintains high AUC levels even when 30\% of the underlying signal frames are artificially scrambled. This results serves as evidence for the temporal robustness of integrating evidence over time rather than relying on instantaneous feature clarity.
+At test time, a fraction of all frame values is replaced with uniform noise on $[0,1]$. The trained models are unchanged and were never exposed to this corruption. Table~\ref{tab:noise} shows that the fusion engine is \emph{not} robust to it. ROC-AUC falls to 0.916 at 10\% and 0.682 at 30\% corruption, and the seed-to-seed spread grows to 0.25, so some seeds degrade far more than others. Temporal integration alone does not confer robustness to corruption absent from training. Noise-augmented training is a necessary next step.
 
 \begin{table}[!ht]
-\caption{Noise Robustness Evaluation}
+\caption{Test-Time Noise Robustness (7-signal GRU, mean $\pm$ s.d.\ over 5 seeds)}
 \label{tab:noise}
 \centering
 \footnotesize
 \begin{tabular}{@{}lccc@{}}
 \toprule
-\textbf{Noise Injection Level} & \textbf{AUC} & \textbf{PR-AUC} & \textbf{$\Delta$AUC} \\
+\textbf{Corrupted frames} & \textbf{AUC} & \textbf{PR-AUC} & \textbf{$\Delta$AUC} \\
 \midrule
-0\% (Baseline) & $0.9987 \pm 0.0004$ & 0.9988 & --- \\
-10\% Corruption & $0.9960 \pm 0.0011$ & 0.9964 & $-0.0027$ \\
-20\% Corruption & $0.9886 \pm 0.0034$ & 0.9906 & $-0.0101$ \\
-30\% Corruption & $0.9709 \pm 0.0068$ & 0.9779 & $-0.0278$ \\
+0\% (clean) & $0.9760 \pm 0.0122$ & 0.9839 & --- \\
+10\% & $0.9163 \pm 0.0511$ & 0.9226 & $-0.0597$ \\
+20\% & $0.7347 \pm 0.2415$ & 0.7756 & $-0.2413$ \\
+30\% & $0.6816 \pm 0.2452$ & 0.7182 & $-0.2944$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -690,33 +689,33 @@ To validate the noise-suppression capabilities of the temporal fusion architectu
 \subsection{Calibration Analysis}
 
 \begin{table}[!ht]
-\caption{Calibration Metrics}
+\caption{Calibration of the Seed-42 Models (10 bins; Rel.\ = reliability, Res.\ = resolution; Ext.\ = share of predictions in $[0,0.1]\cup[0.9,1]$)}
 \label{tab:calibration}
 \centering
 \footnotesize
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Model} & \textbf{ECE}$\downarrow$ & \textbf{Brier}$\downarrow$ & \textbf{Rel.}$\downarrow$ & \textbf{Res.}$\uparrow$ \\
+\textbf{Model} & \textbf{ECE}$\downarrow$ & \textbf{Brier}$\downarrow$ & \textbf{Rel.}$\downarrow$ & \textbf{Res.}$\uparrow$ & \textbf{Ext.} \\
 \midrule
-\textbf{GRU} & \textbf{.0072} & \textbf{.0126} & .0015 & \textbf{.2384} \\
-MLP & .0171 & .0191 & .0015 & .2316 \\
-Mean + LR & .0083 & .0330 & \textbf{.0002} & .2169 \\
+GRU & .1136 & .0761 & .0235 & .1976 & 42.9\% \\
+MLP & .0247 & \textbf{.0313} & .0020 & \textbf{.2200} & 93.4\% \\
+Mean + LR & \textbf{.0180} & .0520 & \textbf{.0018} & .1993 & 78.5\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The GRU achieves ECE$\,{=}\,0.0072$ with 97.8\% of predictions in the extreme bins $[0,\,0.1]$ or $[0.9,\,1.0]$, as shown in the reliability diagram in Fig.~\ref{fig:calib}. As plotted in the diagram, our recurrent model closely tracks the perfect calibration diagonal, indicating highly reliable risk probabilities. In contrast, Mean+LR exhibits a \emph{calibration paradox}: near-perfect per-bin reliability (Rel.$\,{=}\,0.0002$) but $2.6{\times}$ worse Brier score due to lower resolution, confirming that calibration alone does not guarantee discriminative power~\cite{Brier1950}.
+The seed-42 GRU is the least calibrated of the three models (Table~\ref{tab:calibration}, Fig.~\ref{fig:calib}). It produces confident predictions for only 42.9\% of sessions, and it over-predicts risk at the low end, assigning genuine sessions a mean final risk of 0.30. Averaged over five seeds, its ECE is $0.041 \pm 0.038$, compared with $0.030 \pm 0.004$ for the MLP, so the calibration gap is partly a seed effect. Mean-pooled logistic regression again shows the \emph{calibration paradox}. It has the lowest reliability term and ECE, but its Brier score is worse than the MLP's because of lower resolution, confirming that calibration alone does not guarantee discriminative power~\cite{Brier1950}.
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{calibration}}
-\caption{Reliability diagram. The GRU achieves ECE$\,{=}\,0.0072$ with concentrated extreme-bin predictions.}
+\caption{Reliability diagram of the seed-42 models on the 7-signal test set. The GRU over-predicts risk at low scores; the MLP and mean-pooled logistic regression lie closer to the diagonal.}
 \label{fig:calib}
 \end{figure}
 
 \subsection{Risk Trajectory Analysis}
 
 \begin{table}[!ht]
-\caption{Risk Trajectory Statistics}
+\caption{Risk Trajectory Statistics (seed-42 GRU; mean curve over each class's test sessions)}
 \label{tab:trajectories}
 \centering
 \footnotesize
@@ -724,20 +723,31 @@ The GRU achieves ECE$\,{=}\,0.0072$ with 97.8\% of predictions in the extreme bi
 \toprule
 \textbf{Class} & \textbf{$\rho_T$} & \textbf{Avg.\,Grad.} & \textbf{Smooth.} & \textbf{Peak} \\
 \midrule
-Genuine & .0009 & $-$.0035 & .989 & 0 \\
-Abrupt Imperson. & .9993 & $+$.0049 & .971 & 119 \\
-Sophisticated Drift & .9980 & $+$.0047 & .974 & 119 \\
-Presence Absence & .9854 & $+$.0047 & .974 & 87 \\
-Flickering Subst. & .9967 & $+$.0042 & .987 & 119 \\
+Genuine & .2999 & $-$.0009 & .995 & 0 \\
+Abrupt Imperson. & .9420 & $+$.0046 & .991 & 119 \\
+Sophisticated Drift & .9888 & $+$.0048 & .994 & 119 \\
+Presence Absence & .9706 & $+$.0048 & .992 & 109 \\
+Flickering Subst. & .9874 & $+$.0044 & .994 & 119 \\
+Side-Monitor Scan & .8439 & $+$.0034 & .996 & 119 \\
+Phone Usage & .9530 & $+$.0046 & .992 & 111 \\
+Acoustic Anomaly & .6239 & $+$.0019 & .994 & 108 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-All trajectories exhibit smoothness $\geq 0.971$, confirming noise suppression via temporal integration. The Presence Absence class peaks at frame~87, reflecting the departure window rather than the session endpoint---demonstrating principled evidence integration. Representative risk trajectories for the five session archetypes are shown in Fig.~\ref{fig:traj}, demonstrating distinct temporal risk curves for genuine and anomalous sessions. Specifically, Fig.~\ref{fig:evidence} illustrates the temporal evidence accumulation process where the fusion model successfully generates a smooth, low-noise risk curve ($\rho_t$) from noisy component inputs.
+Mean risk curves are smooth for every class (smoothness $\ge 0.991$), and each class has a recognizable temporal signature (Table~\ref{tab:trajectories}, Fig.~\ref{fig:traj}):
+\begin{itemize}
+    \item flickering substitution rises from the first frames;
+    \item sophisticated drift rises gradually from the start, and presence absence from about frame 35;
+    \item abrupt impersonation rises after the identity switch at frames 40--80;
+    \item side-monitor scanning climbs steadily;
+    \item phone use rises steeply once the downward-gaze segment begins.
+\end{itemize}
+The acoustic class has the flattest curve and ends at 0.62, in line with its low detection rate. Fig.~\ref{fig:evidence} illustrates the evidence-accumulation principle schematically.
 
 \begin{figure}[!ht]
 \centerline{\includegraphics[width=\columnwidth]{trajectories}}
-\caption{Risk trajectories~$\rho_{1:T}$ for five session archetypes. Genuine sessions remain near zero; anomalous sessions converge to high risk with class-specific temporal signatures.}
+\caption{Mean risk trajectories $\rho_{1:T}$ of the seed-42 GRU for each class of the 7-signal test set. \emph{(a)}~Identity and presence anomalies; \emph{(b)}~gaze and acoustic anomalies. Genuine sessions (gray) stay flat.}
 \label{fig:traj}
 \end{figure}
 
@@ -746,6 +756,41 @@ All trajectories exhibit smoothness $\geq 0.971$, confirming noise suppression v
 \caption{Evidence accumulation (schematic). Weak, noisy signals are integrated into a stable risk trajectory. Curves and the shaded confidence band are illustrative, not model output.}
 \label{fig:evidence}
 \end{figure}
+
+\subsection{Robustness to the Training Recipe}
+\label{subsec:robustness}
+
+Several results above trace back to optimization rather than to the architecture:
+\begin{itemize}
+    \item the spread across GRU seeds;
+    \item the stability of the 60-frame models;
+    \item the poor calibration of seed 42.
+\end{itemize}
+We therefore retrained the two learned models with a \emph{stabilized recipe}, fixed before the run and applied identically to the GRU and to the flat MLP. It holds out 15\% of the training split (stratified) for validation and uses Adam at a constant $10^{-3}$, gradient-norm clipping at 1.0, and early stopping on validation BCE (patience 20, at most 200 epochs, best weights restored). The test set and seeds are unchanged and play no part in model selection. This recipe was introduced \emph{after} we observed the standard-recipe results, and both are reported.
+
+\begin{table}[!ht]
+\caption{Standard vs.\ Stabilized Training Recipe (7-signal test set, mean $\pm$ s.d.\ over 5 seeds; Acoustic: detection rate of the acoustic class, seed-42 model, threshold 0.5)}
+\label{tab:robustness}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model / recipe} & \textbf{AUC} & \textbf{Brier} & \textbf{ECE} & \textbf{Acoustic} \\
+\midrule
+MLP, standard & $.9859 \pm .0011$ & .0379 & .0298 & --- \\
+GRU, standard & $.9760 \pm .0122$ & .0430 & .0407 & 53.2\% \\
+MLP, stabilized & $.9876 \pm .0008$ & .0332 & .0225 & 76.6\% \\
+\textbf{GRU, stabilized} & $\mathbf{.9952 \pm .0028}$ & \textbf{.0155} & \textbf{.0110} & \textbf{94.8\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:robustness} shows that the ranking reverses. Every stabilized GRU seed converges (0.991--0.998, best epochs 49--166). The GRU reaches ROC-AUC $0.9952 \pm 0.0028$, above the MLP under either recipe, with less than half its Brier score and ECE. The seed-42 stabilized GRU places 97.6\% of its predictions in the extreme bins with ECE 0.0098, against 0.0191 for the stabilized MLP, and it flags only 1.0\% of genuine sessions. The largest gain is on the weakly signaled acoustic class, whose detection rate rises from 53\% to 95\% (MLP: 77\%). These sparse, episodic segments are exactly the evidence that an order-aware accumulator should integrate better than a flat network.
+
+Under 10/20/30\% test-time corruption, the stabilized GRU keeps ROC-AUC at $0.955$, $0.908$ and $0.862$, with seed spread at most 0.042. The standard-recipe models fall to 0.682 at 30\%. The fragility in Table~\ref{tab:noise} is therefore largely an optimization artifact, although some degradation remains.
+
+The practical conclusion is that recurrent fusion on long sequences is sensitive to its training schedule. The temporal advantage claimed in this paper holds only for the converged model, so recurrent fusion engines should be reported over several seeds with validation-based stopping.
+
 
 \subsection{Temporal Smoothing and Strictness Validation}
 
@@ -820,19 +865,19 @@ producing a $T \times 6$ attribution matrix. As shown in the heatmap in Fig.~\re
 \section{Discussion}
 \label{sec:discussion}
 
-The low per-frame accuracy of individual components is a deliberate methodological choice. If a near-perfect face matcher were utilized, temporal modeling would be redundant. By demonstrating that the fusion engine achieves high accuracy from weak inputs, the core thesis is validated: \emph{temporal accumulation captures behavioral intent that instantaneous observations cannot resolve}. This represents a key practical value proposition—reliable monitoring with imperfect signals under uncontrolled conditions.
+The low per-frame accuracy of the individual signals is a deliberate methodological choice: with a near-perfect face matcher, temporal modeling would be redundant. The fusion engine turns signals with frame-level ROC-AUC of 0.55--0.63 into a session-level ROC-AUC of 0.995. This supports the core thesis that \emph{accumulating evidence over time resolves behavior that instantaneous observations cannot}, though on synthetic data.
 
 \subsection{Primacy of Long-Horizon Drift Detection}
 
-LDD ablation produces a significantly larger impact on accuracy than identity embedding ablation. This asymmetry is architecturally principled: LDD is the only component accumulating an extended trajectory of displacement, making it uniquely sensitive to sophisticated attacks such as gradual substitution. Short-window models generally fail to capture this pattern.
+Among the visual channels, removing LDD causes the largest and most consistent loss, while removing the identity embedding does not reduce AUC. This asymmetry is architecturally principled: LDD is the only component accumulating an extended trajectory of displacement, which makes it uniquely sensitive to gradual substitution. The acoustic and gaze ablations show the same principle for their own classes: a channel matters most when it is the only route to an anomaly class.
 
 \subsection{Value of Temporal Ordering}
 
-The improvement of the recurrent architecture over order-agnostic models is statistically significant, demonstrating that \emph{when} evidence appears carries critical diagnostic information. The temporal profile of anomaly onset provides information that order-invariant architectures typically discard.
+Whether ordering helps depends on optimization. Under the standard recipe the flat MLP outperforms the GRU. Once both are trained with validation-based stopping, the GRU leads in AUC ($+0.008$), Brier score and calibration. Its largest gain is on the acoustic class, whose short, episodic segments must be integrated over time. The evidence for temporal ordering is therefore real but conditional, and we do not claim statistical significance beyond the seed-level spreads reported.
 
 \subsection{Cross-Modal Consistency Checking}
 
-The head-gaze dynamics model achieves high individual performance by detecting pose-gaze decorrelation—an anomaly dimension orthogonal to identity-based signals. Phone usage, for example, often results in a stable head position combined with deviated gaze, a pattern that is detectable through their sustained decorrelation.
+The head-gaze dynamics model contributes an anomaly dimension orthogonal to identity: pose-gaze decorrelation. It is weak on its own (session AUC 0.659), but removing it costs 0.011 AUC. Phone usage, for example, often results in a stable head position combined with deviated gaze, a pattern that is detectable through their sustained decorrelation.
 
 \subsection{Uncertainty-Aware False Positive Mitigation}
 
@@ -859,7 +904,7 @@ Facial recognition backbones are known to carry demographic biases~\cite{Buolamw
 
 \subsection{Limitations}
 
-Continuing research and real-world validation are necessary to confirm how well synthetic signal distributions mirror the stochastic conditions of actual webcam use. Furthermore, the visual backbone represents a latency bottleneck that might exceed tight real-time budgets on pure CPU constraints; lightweight alternatives should be considered for such production environments. Additionally, the temporal buffer required for drift detection introduces a short initial window where brief impersonations might evade fusion. Finally, adapting the system for academic exams of arbitrary length or ensuring robust performance against sophisticated adversarial attacks remains an area for ongoing refinement. Two components are not yet trained end to end: the confidence output $\sigma_t$ of the fusion head, and the acoustic expert, whose input is currently a scalar amplitude stream evaluated through procedurally sampled signals.
+Continuing research and real-world validation are necessary to confirm how well synthetic signal distributions mirror the stochastic conditions of actual webcam use. Furthermore, the visual backbone represents a latency bottleneck that might exceed tight real-time budgets on pure CPU constraints; lightweight alternatives should be considered for such production environments. Additionally, the temporal buffer required for drift detection introduces a short initial window where brief impersonations might evade fusion. Finally, adapting the system for academic exams of arbitrary length or ensuring robust performance against sophisticated adversarial attacks remains an area for ongoing refinement. Two components are not yet trained end to end: the confidence output $\sigma_t$ of the fusion head, and the acoustic expert, whose input is currently a scalar amplitude stream evaluated through procedurally sampled signals. The fusion results depend on the training recipe (Section~\ref{subsec:robustness}), and robustness to test-time corruption remains limited (ROC-AUC 0.862 at 30\% corrupted frames).
 
 
 % ===================================================================
@@ -868,7 +913,7 @@ Continuing research and real-world validation are necessary to confirm how well 
 \section{Conclusion}
 \label{sec:conclusion}
 
-This study has presented TBIE, a seven-component neural architecture designed to replace traditional threshold-based proctoring with continuous probabilistic behavioral inference. The proposed system achieves a high session-level ROC-AUC by effectively fusing multiple individually weak behavioral signals, demonstrating that the accumulation of temporal evidence fundamentally outperforms instantaneous event detection. Key findings from this research indicate that long-horizon drift detection is a critical signal for identifying sophisticated misconduct, while cross-modal head-gaze consistency is essential for detecting pose-gaze decorrelation. Furthermore, the Gaussian fusion head provides an interface for continuous prediction confidence; learning it from data, so that the framework can actively suppress algorithmically brittle false flags, is a primary direction for future work. 
+This study has presented TBIE, a seven-component neural architecture designed to replace traditional threshold-based proctoring with continuous probabilistic behavioral inference. On procedurally generated sessions, the converged fusion engine reaches a session-level ROC-AUC of 0.995 from individually weak signals, far above frame-level rules (0.747), and ahead of an order-agnostic network once both are trained to convergence. Key findings from this research indicate that long-horizon drift detection is a critical signal for identifying sophisticated misconduct, while cross-modal head-gaze consistency is essential for detecting pose-gaze decorrelation. Furthermore, the Gaussian fusion head provides an interface for continuous prediction confidence; learning it from data, so that the framework can actively suppress algorithmically brittle false flags, is a primary direction for future work. 
 
 The broader implications of this research extend beyond technical performance; by transitioning from binary ``cheating detection'' to continuous ``integrity monitoring,'' the TBIE framework supports a more equitable and transparent educational environment. The inclusion of temporal attribution heatmaps empowers human proctors with the granular evidence necessary to make informed, data-driven decisions, reducing the likelihood of bias and ensuring that student rights are protected. Future research directions include the development of ordinal risk labels to distinguish between minor distractions and severe integrity breaches, as well as the implementation of lightweight visual backbones for enhanced real-time performance on standard processing units. Additionally, validating the framework on larger and more diverse real-world datasets remains an essential objective to ensure its broad applicability and fairness across different demographic populations, particularly in bridging the gap between controlled experimentation and unconstrained deployment.
 

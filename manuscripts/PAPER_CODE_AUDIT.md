@@ -72,3 +72,34 @@ Options:
 2. **Relabel** the reported results as a 4-signal (S, U, P, D) study. Drop the −AAM row, and state that GAM/HGDM/AAM contributions are not quantified. This is accurate, but weakens the 6/7-signal narrative.
 
 Either way, the journal's −AAM ablation row (.9960) should not be published as it stands.
+
+
+## E. Resolution of §D: experiments re-run (2026-12-05)
+
+The author chose option 1 and also asked for a robustness check (option 3: "do both").
+
+**Pipeline (all seeded, reproducible):**
+
+| Step | Script | Output |
+|---|---|---|
+| 6-/7-signal datasets (5,000 sessions each, balanced) | `ml/uc5_risk_fusion/generate_multisignal_dataset.py` | `datasets/multisignal_{visual6,av7}.npz` |
+| Main results, standard recipe (Adam, cosine, 60 epochs), 5 seeds | `ml/uc5_risk_fusion/run_paper_experiments.py` | `paper_results/{reproduction,conference,journal}.json` |
+| Robustness: stabilized recipe (validation early stopping, clipping), GRU and MLP | `ml/uc5_risk_fusion/run_robustness_recipe.py` | `paper_results/robustness_{conference,journal}.json` |
+| Failure cases (seed-42 journal model; identity-checked against the run) | `ml/uc5_risk_fusion/extract_failure_cases.py` | `paper_results/failure_cases_journal.json` |
+| Results figures | `scripts/generate_results_figures.py` | `manuscripts/figures/*.png` |
+
+**Reproduction check:** the original 4-signal experiment, re-run with the same code path, gives 0.99867 for seed 42, matching the published 0.9987. The 5-seed mean is 0.9985 ± 0.0002.
+
+**What changed in the papers:**
+- All headline, ablation, baseline, calibration, noise, sequence-length, trajectory and per-component numbers.
+- The dataset descriptions: the fusion data is procedural expert-output streams. The VGGFace2 claim is kept only for IDE training, which the repo supports.
+- Narrative claims that the new results do not support, revised as follows:
+  - the GRU beats the flat MLP only under the stabilized recipe;
+  - test-time noise robustness is poor;
+  - the GRU is not the best calibrated under the standard recipe;
+  - acoustic anomalies are the weakest class.
+
+**Still unsourced (not changed, flagged to the author):**
+- The latency and parameter tables (85.08 ms / 82.66 ms totals), since `complexity_results.txt` covers UC1–UC5 only.
+- The expert training hyper-parameters (triplet margin, BiLSTM sizes, GPU hardware).
+- The "Recorded Video Dataset" for PAM: no trace in the repo, so it was removed from the fusion-data description.

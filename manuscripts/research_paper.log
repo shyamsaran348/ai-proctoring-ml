@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.4.3)  4 DEC 2026 12:21
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.4.3)  5 DEC 2026 20:25
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -485,30 +485,30 @@ File: figures/ieee_architecture.png Graphic file (type png)
 Package pdftex.def Info: figures/ieee_architecture.png  used on input line 80.
 (pdftex.def)             Requested size: 252.0pt x 202.10724pt.
 [2 <./figures/ieee_architecture.png>]
-<figures/ieee_evidence_accumulation.png, id=137, 526.8483pt x 333.1647pt>
+<figures/ieee_evidence_accumulation.png, id=138, 526.8483pt x 333.1647pt>
 File: figures/ieee_evidence_accumulation.png Graphic file (type png)
 <use figures/ieee_evidence_accumulation.png>
 Package pdftex.def Info: figures/ieee_evidence_accumulation.png  used on input 
 line 137.
 (pdftex.def)             Requested size: 252.0pt x 159.35803pt.
  [3 <./figures/ieee_evidence_accumulation.png>]
-Underfull \hbox (badness 3503) in paragraph at lines 219--221
+Underfull \hbox (badness 3503) in paragraph at lines 222--224
 \OT1/ptm/m/n/10 four base-line sys-tems rep-re-sent-ing in-creas-ingly ca-pa-bl
 e
  []
 
-<figures/ieee_performance_results.png, id=161, 674.7609pt x 289.5618pt>
+[4]
+<figures/ieee_performance_results.png, id=171, 512.3943pt x 185.493pt>
 File: figures/ieee_performance_results.png Graphic file (type png)
 <use figures/ieee_performance_results.png>
 Package pdftex.def Info: figures/ieee_performance_results.png  used on input li
-ne 230.
-(pdftex.def)             Requested size: 252.0pt x 108.13914pt.
-[4]
-<figures/ieee_pose_gaze_decoupling.png, id=174, 419.6478pt x 311.4837pt>
+ne 233.
+(pdftex.def)             Requested size: 252.0pt x 91.22635pt.
+<figures/ieee_pose_gaze_decoupling.png, id=173, 419.6478pt x 311.4837pt>
 File: figures/ieee_pose_gaze_decoupling.png Graphic file (type png)
 <use figures/ieee_pose_gaze_decoupling.png>
 Package pdftex.def Info: figures/ieee_pose_gaze_decoupling.png  used on input l
-ine 260.
+ine 264.
 (pdftex.def)             Requested size: 252.0pt x 187.04851pt.
  [5 <./figures/ieee_performance_results.png> <./figures/ieee_pose_gaze_decoupli
 ng.png>]
@@ -534,32 +534,35 @@ Package rerunfilecheck Info: File `research_paper.out' has not changed.
 Here is how much of TeX's memory you used:
  11405 strings out of 467525
  177031 string characters out of 5418983
- 614915 words of memory out of 5000000
+ 617221 words of memory out of 5000000
  40097 multiletter control sequences out of 15000+600000
  671790 words of font info for 135 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 75i,11n,79p,1431b,546s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 75i,10n,79p,1638b,544s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb
-></usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb>
-</usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb><
-/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></u
-sr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr
-/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/l
-ocal/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/loc
-al/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local
-/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/te
-xlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/texli
-ve/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texliv
-e/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/
-2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/20
-26/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2026/texmf-d
-ist/fonts/type1/urw/times/utmbi8a.pfb></usr/local/texlive/2026/texmf-dist/fonts
-/type1/urw/times/utmr8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw
-/times/utmri8a.pfb>
-Output written on research_paper.pdf (6 pages, 1067361 bytes).
+></usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx8.pfb><
+/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></
+usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></u
+sr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr
+/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr/l
+ocal/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/loc
+al/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/local
+/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local/t
+exlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/texl
+ive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/texlive
+/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/local/texlive/20
+26/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/202
+6/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2026/
+texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2026/te
+xmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2026/texm
+f-dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2026/texmf-dist/fon
+ts/type1/urw/times/utmbi8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/
+urw/times/utmr8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw/times/
+utmri8a.pfb>
+Output written on research_paper.pdf (6 pages, 992683 bytes).
 PDF statistics:
- 280 PDF objects out of 1000 (max. 8388607)
- 227 compressed objects within 3 object streams
+ 294 PDF objects out of 1000 (max. 8388607)
+ 235 compressed objects within 3 object streams
  63 named destinations out of 1000 (max. 500000)
  173 words of extra memory for PDF output out of 10000 (max. 10000000)
 
