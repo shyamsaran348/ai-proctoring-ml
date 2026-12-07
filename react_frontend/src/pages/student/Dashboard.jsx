@@ -35,7 +35,7 @@ export default function Dashboard() {
   });
 
   // A student's own attempt status takes precedence over the contest's global status.
-  const isCompleted = (exam) => exam.my_status === 'completed' || isCompleted(exam);
+  const isCompleted = (exam) => exam.my_status === 'completed' || exam.status === 'completed';
 
   // Show messages passed via navigation state (e.g. "terminated by a proctor") once.
   useEffect(() => {
