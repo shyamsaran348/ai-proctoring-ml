@@ -3,7 +3,6 @@ import { X, Award, Code, BookOpen, AlertCircle, FileText, CheckCircle2, ChevronR
 import api from '../../services/api';
 
 export default function StudentResultInspector({ contestId, studentId, onClose }) {
-  const [session, setSession] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [essay, setEssay] = useState(null);
   const [activeTab, setActiveTab] = useState('essay'); // essay, code
@@ -26,7 +25,6 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
       });
       
       const sessionData = sessRes.data;
-      setSession(sessionData);
       
       // 2. Fetch submissions
       try {
@@ -35,7 +33,7 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
         if (subRes.data.length > 0) {
           setSelectedSub(subRes.data[0]);
         }
-      } catch (err) {
+      } catch {
         console.warn("No code submissions found for session:", sessionData.session_id);
       }
 
@@ -44,12 +42,12 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
         const essayRes = await api.get(`/sessions/${sessionData.session_id}/upload_essay/`);
         setEssay(essayRes.data);
         setActiveTab('essay');
-      } catch (err) {
+      } catch {
         // No essay found, default to code tab if submissions exist
         setActiveTab('code');
       }
       
-    } catch (err) {
+    } catch {
       setError("No grading evaluation records discovered for this contest.");
     } finally {
       setLoading(false);
@@ -135,14 +133,14 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
                 <div className="absolute top-0 right-0 w-48 h-48 bg-indigo-500/5 rounded-full blur-2xl -mr-16 -mt-16"></div>
                 <div>
                   <span className="bg-indigo-50 border border-indigo-100 text-indigo-600 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">
-                     OCR & LLM Synthesis Complete
+                     {essay.llm_score === null || essay.llm_score === undefined ? 'Awaiting Faculty Grading' : 'Graded'}
                   </span>
                   <h4 className="text-xl font-black uppercase tracking-tight mt-3 text-slate-900">Subjective Grade Verdict</h4>
-                  <p className="text-xs font-mono text-slate-400 mt-1 truncate max-w-[280px]">File URL: {essay.pdf_file_url.split('/').pop()}</p>
+                  <p className="text-xs font-mono text-slate-400 mt-1 truncate max-w-[280px]">File: {(essay.pdf_file_url || '').split('/').pop()}</p>
                 </div>
                 <div className="text-center shrink-0">
                   <div className="w-24 h-24 rounded-full border-4 border-slate-100 border-t-indigo-600 flex flex-col items-center justify-center bg-slate-900 shadow-xl text-white relative">
-                    <p className="text-3xl font-black text-indigo-400 leading-none">{essay.llm_score}</p>
+                    <p className="text-3xl font-black text-indigo-400 leading-none">{essay.llm_score ?? '—'}</p>
                     <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mt-1">/ 100</p>
                   </div>
                 </div>
@@ -172,7 +170,7 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
               </div>
 
               {/* Grammatical and corrections inspection */}
-              {essay.evaluation_rubric?.grammar_check && (
+              {essay.evaluation_rubric?.grammar_check && essay.llm_score !== null && essay.llm_score !== undefined && (
                 <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
                   <div className="flex justify-between items-center">
                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
@@ -317,7 +315,7 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
                             <ChevronRight size={14} className="text-indigo-500" /> Granular Grader Ledger
                          </h4>
                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {selectedSub.test_results?.map((tr, idx) => {
+                            {selectedSub.test_results?.map((tr) => {
                                const isPrivate = tr.test_case_name.toLowerCase().includes('private') || tr.test_case_name.toLowerCase().includes('stress');
                                return (
                                   <div 

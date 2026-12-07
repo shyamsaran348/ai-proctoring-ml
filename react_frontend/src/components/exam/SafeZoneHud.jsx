@@ -1,53 +1,53 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { ShieldCheck, OctagonAlert, ShieldAlert, Zap } from 'lucide-react';
 
+const HINTS = {
+  FACE_NOT_DETECTED: 'Ensure your full face is visible to the camera.',
+  IDENTITY_MISMATCH: 'Face identity does not match reference. Remove masks/glasses.',
+  LOOKING_AWAY: 'Please look directly at the exam screen.',
+  OFFSCREEN_GAZE: 'Multiple eye-tracking deviations detected. Focus on the screen.',
+  BEYOND_SCREEN_BOUNDARY: 'You are moving outside the safe zone. Please re-center.',
+  MULTIPLE_FACES_DETECTED: 'Ensure you are the only person in the camera frame.',
+  SOPHISTICATED_AUDIO_ANOMALY: 'High background noise detected. Maintain silence.',
+};
+
 export default function SafeZoneHud({ riskScore, violationType, connected }) {
-  const [hudState, setHudState] = useState({ class: 'risk-safe', text: 'Safe Zone Active', Icon: ShieldCheck });
-  const [hint, setHint] = useState('');
   const prevRisk = useRef(riskScore);
   const [isRecovering, setIsRecovering] = useState(false);
   
   // A secondary piece of state that tracks live unacknowledged faculty warnings
   const [facultyWarning, setFacultyWarning] = useState(null);
 
+  // Recovery Detection (risk trending down) -> brief pulse animation
   useEffect(() => {
-    if (!connected) {
-       setHudState({ class: 'bg-gray-100 text-gray-500 border-gray-200', text: 'Camera Offline', Icon: ShieldAlert });
-       setHint('Sentinel Link Disconnected. Please check your camera.');
-       return;
-    }
-    
-    // Recovery Detection (Risk trending down)
+    if (!connected) return;
+    let timer;
     if (riskScore < prevRisk.current && riskScore > 0.1) {
-       setIsRecovering(true);
-       setTimeout(() => setIsRecovering(false), 1000);
+      timer = setTimeout(() => setIsRecovering(true), 0);
+      setTimeout(() => setIsRecovering(false), 1000);
     }
     prevRisk.current = riskScore;
+    return () => clearTimeout(timer);
+  }, [riskScore, connected]);
 
-    // Hint Logic based on detailed violation types
-    let currentHint = '';
+  // HUD label and hint are pure functions of the props.
+  let hudState;
+  let hint = '';
+  if (!connected) {
+    hudState = { class: 'bg-gray-100 text-gray-500 border-gray-200', text: 'Camera Offline', Icon: ShieldAlert };
+    hint = 'Sentinel Link Disconnected. Please check your camera.';
+  } else {
     if (riskScore >= 0.3) {
-        switch(violationType) {
-            case 'FACE_NOT_DETECTED': currentHint = 'Ensure your full face is visible to the camera.'; break;
-            case 'IDENTITY_MISMATCH': currentHint = 'Face identity does not match reference. Remove masks/glasses.'; break;
-            case 'LOOKING_AWAY': currentHint = 'Please look directly at the exam screen.'; break;
-            case 'OFFSCREEN_GAZE': currentHint = 'Multiple eye-tracking deviations detected. Focus on the screen.'; break;
-            case 'BEYOND_SCREEN_BOUNDARY': currentHint = 'You are moving outside the safe zone. Please re-center.'; break;
-            case 'MULTIPLE_FACES_DETECTED': currentHint = 'Ensure you are the only person in the camera frame.'; break;
-            case 'SOPHISTICATED_AUDIO_ANOMALY': currentHint = 'High background noise detected. Maintain silence.'; break;
-            default: currentHint = 'System detecting unusual patterns. Please stay focused.';
-        }
+      hint = HINTS[violationType] || 'System detecting unusual patterns. Please stay focused.';
     }
-    setHint(currentHint);
-
     if (riskScore >= 0.7) {
-      setHudState({ class: 'risk-danger', text: violationType?.replace(/_/g, ' ') || 'Critical Anomaly', Icon: OctagonAlert });
+      hudState = { class: 'risk-danger', text: violationType?.replace(/_/g, ' ') || 'Critical Anomaly', Icon: OctagonAlert };
     } else if (riskScore >= 0.3) {
-      setHudState({ class: 'risk-warning', text: 'Warning: Policy Deviation', Icon: ShieldAlert });
+      hudState = { class: 'risk-warning', text: 'Warning: Policy Deviation', Icon: ShieldAlert };
     } else {
-      setHudState({ class: 'risk-safe', text: 'Safe Zone Active', Icon: ShieldCheck });
+      hudState = { class: 'risk-safe', text: 'Safe Zone Active', Icon: ShieldCheck };
     }
-  }, [riskScore, violationType, connected]);
+  }
 
   const { class: hudClass, text, Icon } = hudState;
 

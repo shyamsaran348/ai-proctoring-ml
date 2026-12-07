@@ -7,20 +7,17 @@ import sys
 from datetime import datetime
 import base64
 
-# Ensure we can find the proctoring module
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
+# The ML packages (`proctoring_ml_module`, `ml`) live at the project root, one level
+# above django_backend/. There is a single canonical copy; the Django server and the
+# offline evaluation scripts both import it.
+_DJANGO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../'))
+_PROJ_ROOT = os.path.abspath(os.path.join(_DJANGO_DIR, '..'))
+if _PROJ_ROOT not in sys.path:
+    sys.path.append(_PROJ_ROOT)
 
 from proctoring_ml_module.api.inference_interface import create_engine
 
 try:
-    # Get the directory of the current file
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    # Go up 3 levels: services -> exams -> django_backend -> ai-proctoring-ml
-    proj_root = os.path.abspath(os.path.join(current_dir, '../../../'))
-    
-    if proj_root not in sys.path:
-        sys.path.insert(0, proj_root)
-    
     # --- PROCTORING HARDENING: Protobuf Conflict Bypass ---
     # Mediapipe and Tensorflow 2.16+ have a protobuf version clash.
     # Mediapipe tries to import doc_controls from tensorflow, which fails.
@@ -34,13 +31,21 @@ try:
     # -----------------------------------------------------
 
     from ml.uc3_presence.features.extract_features import UC3FeatureExtractor
-    from ml.engines.gaze_feature_extractor import GazeFeatureExtractor
     _ml_available = True
 except ImportError as e:
-    import traceback
-    traceback.print_exc()
     _ml_available = False
-    print(f"[ML Adapter] WARNING: ML Extractors not found or failed to load: {e}")
+    UC3FeatureExtractor = None
+    print(f"[ML Adapter] WARNING: UC3 presence extractor failed to load: {e}")
+
+# The gaze extractor needs MediaPipe. Load it separately so that a missing
+# MediaPipe install only disables gaze/HGDM features, not presence (UC3).
+try:
+    from ml.engines.gaze_feature_extractor import GazeFeatureExtractor
+    _gaze_available = True
+except Exception as e:
+    GazeFeatureExtractor = None
+    _gaze_available = False
+    print(f"[ML Adapter] WARNING: Gaze extractor unavailable (install mediapipe to enable GAM/HGDM features): {e}")
 
 
 class MLProctoringAdapter:
@@ -56,15 +61,17 @@ class MLProctoringAdapter:
         if _ml_available:
             try:
                 self.uc3_extractor = UC3FeatureExtractor()
+            except Exception as e:
+                print(f"[ML Adapter] UC3 Extractor Load Failure: {e}")
+        if _gaze_available:
+            try:
                 self.gaze_extractor = GazeFeatureExtractor()
             except Exception as e:
-                print(f"[ML Adapter] Extractor Load Failure: {e}")
-                # We stay available but with null local extractors
+                print(f"[ML Adapter] Gaze Extractor Load Failure: {e}")
         
         # Lighting robust pre-processing
         self.clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
         
-        # ─── Concurrency Control ───
         # ─── Concurrency Control ───
         self.lock = threading.RLock()
         self.is_processing = False 
@@ -98,6 +105,10 @@ class MLProctoringAdapter:
         # ─── Temporal Filtering (Phase 24) ───
         self.looking_away_counter = 0
         self.smoothed_risk = 0.0
+        # Serving-time policy (EMA, uncertainty gate, strictness tiers) comes from the
+        # `deployment` block of proctoring_ml_module/config.yaml, as documented in the paper.
+        self.deployment = (getattr(self.engine, 'config', {}) or {}).get('deployment') or {}
+        self.ema_alpha = float(self.deployment.get('ema_alpha', 0.85))
 
     def start_monitoring(self, student_id, image_path=None):
         self.student_id = student_id
@@ -231,8 +242,8 @@ class MLProctoringAdapter:
         
         with self.lock:
             # ─── Temporal Smoothing (EMA) ───
-            # High responsiveness: use 0.50 EMA to react immediately while filtering single-frame noise
-            self.smoothed_risk = 0.50 * self.smoothed_risk + 0.50 * risk_score
+            # rho_s(t) = alpha * rho_s(t-1) + (1 - alpha) * rho(t)   (alpha = 0.85 in the paper)
+            self.smoothed_risk = self.ema_alpha * self.smoothed_risk + (1.0 - self.ema_alpha) * risk_score
 
             # ─── Temporal Filtering for Hard Rules ───
             if looking_away:

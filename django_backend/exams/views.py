@@ -6,7 +6,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.models import User
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.decorators import login_required
 from django.views import View
@@ -14,7 +14,7 @@ from django.views import View
 from django.conf import settings
 from rest_framework import status
 from rest_framework import viewsets, status
-from rest_framework.decorators import action, api_view, parser_classes
+from rest_framework.decorators import action, api_view, parser_classes, permission_classes, authentication_classes
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
@@ -38,6 +38,36 @@ class NoCSRFSessionAuthentication(SessionAuthentication):
     """
     def enforce_csrf(self, request):
         return  # Skip CSRF enforcement
+
+from rest_framework.permissions import BasePermission, SAFE_METHODS
+
+
+def acting_student_id(request, provided=None):
+    """
+    Whose identity a request acts as. A student always acts as themselves (any
+    client-supplied student_id is ignored); only faculty may name another student.
+    Returns None for anonymous requests.
+    """
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated:
+        return None
+    if user.is_staff and provided:
+        return provided
+    return user.username
+
+
+class IsStaffOrReadOnly(BasePermission):
+    """
+    Reads are open; writes require a faculty (staff) account. A viewset can list
+    `student_write_actions` (e.g. 'start_exam') that any caller may POST to.
+    """
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        if getattr(view, 'action', None) in getattr(view, 'student_write_actions', ()):
+            return bool(request.user and request.user.is_authenticated)
+        return bool(request.user and request.user.is_authenticated and request.user.is_staff)
+
 
 from .models import Problem, TestCase, ExamSession, Submission, TestResult, Language, ProctoringRecord, MCQQuestion, MCQSubmission, Contest, EssaySubmission
 
@@ -95,6 +125,9 @@ class CodeExecutionView(View):
         return super().dispatch(*args, **kwargs)
 
     def post(self, request):
+        # Executes submitted code on the server: never allow anonymous callers.
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'Login required'}, status=403)
         try:
             data = json.loads(request.body)
             code = data.get('code', '')
@@ -121,11 +154,13 @@ class CodeExecutionView(View):
         for kw in dangerous_keywords:
             if kw in code:
                 return [{
+                    'name': 'Security Check',
                     'input': '',
                     'expected': '',
-                    'actual': f"Security Blocked: Restricted system call identifier '{kw}' detected.",
+                    'actual': None,
+                    'passed': False,
                     'success': False,
-                    'error': True
+                    'error': f"Security Blocked: Restricted system call identifier '{kw}' detected."
                 }]
 
         lang = language.lower()
@@ -590,22 +625,27 @@ except Exception as e:
 # For SSE throttling
 LAST_ALERT_TIME = {} # {session_id: timestamp}
 
-@api_view(['GET'])
 def proctoring_pulse(request):
     """
     SSE stream providing real-time risk alerts for faculty.
     Yields data when risk_score > 0.7 for an active session.
+
+    Implemented as a plain Django view (not DRF @api_view): browsers' EventSource
+    sends `Accept: text/event-stream`, which DRF's JSON-only content negotiation
+    would reject with 406 Not Acceptable.
     """
-    if not request.user.is_staff:
-         return Response({'error': 'Unauthorized'}, status=403)
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return JsonResponse({'error': 'Unauthorized'}, status=403)
 
     def event_generator():
+        # Tell the client to open immediately and how long to wait before reconnecting
+        yield "retry: 5000\n\n"
         while True:
             # Check all active sessions
             alerts = []
             now = time.time()
-            
-            for sid, adapter in PROCTORING_INSTANCES.items():
+
+            for sid, adapter in list(PROCTORING_INSTANCES.items()):
                 status = adapter.latest_status
                 risk = status.get('risk_score', 0)
                 
@@ -640,15 +680,114 @@ def proctoring_pulse(request):
 
     response = StreamingHttpResponse(event_generator(), content_type='text/event-stream')
     response['Cache-Control'] = 'no-cache'
+    response['X-Accel-Buffering'] = 'no'
     return response
+
+
+@api_view(['GET', 'HEAD'])
+@permission_classes([AllowAny])
+def health_check(request):
+    """Lightweight connectivity probe used by the pre-flight check."""
+    return Response({'status': 'ok', 'time': time.time()})
+
+
+@api_view(['GET'])
+def list_users(request):
+    """Faculty-only list of student accounts (used for exam enrollment)."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return Response({'error': 'Unauthorized'}, status=403)
+    users = User.objects.filter(is_staff=False).order_by('username').values('id', 'username', 'email', 'is_staff')
+    return Response(list(users))
+
+
+@api_view(['GET'])
+def list_proctoring_records(request):
+    """Faculty-only feed of flagged proctoring records (violation gallery)."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return Response({'error': 'Unauthorized'}, status=403)
+    records = (
+        ProctoringRecord.objects
+        .select_related('session__student')
+        .exclude(violation_type='identity_verified')
+        .order_by('-timestamp')[:100]
+    )
+    data = []
+    for r in records:
+        student = r.session.student
+        data.append({
+            'id': r.id,
+            'session_id': r.session.session_id,
+            'student_name': student.username if student else 'Unknown',
+            'violation_type': r.violation_type,
+            'risk_score': float(r.risk_score or 0.0),
+            'created_at': r.timestamp.isoformat(),
+            'snapshot_url': r.frame_path or None,
+        })
+    return Response(data)
+
+
+@api_view(['GET'])
+def list_active_sessions(request):
+    """Faculty-only overview of in-progress exam sessions with live proctoring state."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return Response({'error': 'Unauthorized'}, status=403)
+    now = time.time()
+    sessions = (
+        ExamSession.objects.filter(status='active', student__isnull=False)
+        .select_related('student', 'contest')
+        .order_by('-start_time')[:200]
+    )
+    data = []
+    for sess in sessions:
+        proctor = PROCTORING_INSTANCES.get(sess.session_id)
+        live = proctor.latest_status if proctor else {}
+        last_update = live.get('last_update') if proctor else None
+        violation = live.get('violation_type')
+        seconds_left = sess.seconds_left()
+        is_live = bool(proctor and last_update and now - last_update < 10)
+        if seconds_left == 0 and not is_live and not sess.is_paused:
+            continue  # time expired and nothing streaming: abandoned session, not "in progress"
+        data.append({
+            'session_id': sess.session_id,
+            'student': sess.student.username,
+            'contest': sess.contest.title if sess.contest else None,
+            'started_at': sess.start_time.isoformat() if sess.start_time else None,
+            'seconds_left': seconds_left,
+            'paused': sess.is_paused,
+            'proctoring': bool(proctor),
+            # "live" = a frame was analysed within the last 10 s
+            'live': is_live,
+            'risk': float(live.get('risk_score', 0.0)) if proctor else None,
+            'violation': violation if violation and violation != 'SAFE' else None,
+            'tab_switches': sess.tab_switches,
+            'copy_paste_attempts': sess.copy_paste_attempts,
+        })
+    return Response(data)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def logout_view(request):
+    """Destroy the Django session cookie."""
+    logout(request)
+    return Response({'ok': True})
 
 
 class ProblemViewSet(viewsets.ModelViewSet):
 
     queryset = Problem.objects.all()
     serializer_class = ProblemSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsStaffOrReadOnly]
+    student_write_actions = ('start_exam',)
     authentication_classes = [NoCSRFSessionAuthentication]
+
+    def destroy(self, request, *args, **kwargs):
+        problem = self.get_object()
+        # Deleting cascades to student submissions/grades; refuse once anyone has answered.
+        if problem.submissions.exists():
+            return Response({'error': 'This problem has student submissions and cannot be deleted.'}, status=409)
+        return super().destroy(request, *args, **kwargs)
 
     def get_queryset(self):
         if self.request.user.is_staff:
@@ -659,7 +798,7 @@ class ProblemViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         """Override list to include completion status for each problem"""
         response = super().list(request, *args, **kwargs)
-        student_id = request.query_params.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        student_id = acting_student_id(request, request.query_params.get('student_id'))
         
         if student_id:
             user = User.objects.filter(username=student_id).first()
@@ -687,10 +826,10 @@ class ProblemViewSet(viewsets.ModelViewSet):
         
         return response
 
-    @action(detail=True, methods=['post'], permission_classes=[AllowAny])
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
     def start_exam(self, request, pk=None):
         problem = get_object_or_404(Problem, pk=pk)
-        student_id = request.data.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        student_id = acting_student_id(request, request.data.get('student_id'))
         if not student_id:
             return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
         
@@ -741,7 +880,23 @@ class ProblemViewSet(viewsets.ModelViewSet):
 class MCQQuestionViewSet(viewsets.ModelViewSet):
     queryset = MCQQuestion.objects.all()
     serializer_class = MCQQuestionSerializer
-    permission_classes = [AllowAny] # Enforce staff checks in create/update
+    permission_classes = [IsStaffOrReadOnly]
+
+    def destroy(self, request, *args, **kwargs):
+        mcq = self.get_object()
+        from .models import MCQSubmission
+        # Deleting cascades to students' recorded answers; refuse once anyone has answered.
+        if MCQSubmission.objects.filter(question=mcq).exists():
+            return Response({'error': 'Students have answered this question; it cannot be deleted.'}, status=409)
+        return super().destroy(request, *args, **kwargs)
+
+    def get_serializer_class(self):
+        # Only faculty may see `correct_option`; students get the answer-free serializer.
+        user = self.request.user
+        if user and user.is_authenticated and user.is_staff:
+            return MCQQuestionSerializer
+        from .serializers import MCQQuestionClientSerializer
+        return MCQQuestionClientSerializer
     authentication_classes = [NoCSRFSessionAuthentication]
 
     def get_queryset(self):
@@ -754,17 +909,12 @@ class MCQQuestionViewSet(viewsets.ModelViewSet):
 class ContestViewSet(viewsets.ModelViewSet):
     queryset = Contest.objects.all()
     serializer_class = ContestSerializer
-    permission_classes = [AllowAny] # In production, restrict to staff/creator
+    permission_classes = [IsStaffOrReadOnly]
+    student_write_actions = ('start_exam',)
     authentication_classes = [NoCSRFSessionAuthentication]
 
     def get_queryset(self):
         user = self.request.user
-        if not user or not user.is_authenticated:
-            # Fallback to query param for development/testing
-            student_id = self.request.query_params.get('student_id')
-            if student_id:
-                user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
-        
         if not user or not user.is_authenticated:
             return Contest.objects.none()
             
@@ -773,10 +923,31 @@ class ContestViewSet(viewsets.ModelViewSet):
             
         # Standard students: return active contests they are participant in OR public contests
         from django.db.models import Q
+        # Open exams the student may take, plus any exam they have already attempted
+        # (so closed exams stay reachable for viewing their results).
         return Contest.objects.filter(
-            Q(participants__user=user) | Q(visibility='public'),
-            status='active'
+            (Q(status='active') & (Q(participants__user=user) | Q(visibility='public')))
+            | Q(exam_sessions__student=user)
         ).distinct().order_by('-start_time')
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        # The viewing student, so the serializer can report their own attempt status.
+        context['viewer'] = self.request.user if self.request.user.is_authenticated else None
+        return context
+
+    def destroy(self, request, *args, **kwargs):
+        contest = self.get_object()
+        # Contest deletion cascades to every exam session, submission and grade in it.
+        if contest.exam_sessions.exists():
+            return Response({'error': 'This exam has student sessions. Close it instead of deleting it.'}, status=409)
+        return super().destroy(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        if not self.request.user.is_authenticated or not self.request.user.is_staff:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Only faculty accounts can create assessments.')
+        serializer.save(created_by=self.request.user)
 
     @action(detail=True, methods=['get'])
     def exam_designer(self, request, pk=None):
@@ -842,14 +1013,17 @@ class ContestViewSet(viewsets.ModelViewSet):
     def start_exam(self, request, pk=None):
         """Start a secure proctored contest session for a student"""
         contest = self.get_object()
-        student_id = request.data.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        student_id = acting_student_id(request, request.data.get('student_id'))
         if not student_id:
-            return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'Login required'}, status=status.HTTP_403_FORBIDDEN)
             
         user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
         if not user:
             return Response({'error': f'Student "{student_id}" not found'}, status=status.HTTP_404_NOT_FOUND)
             
+        if contest.status != 'active':
+            return Response({'error': 'This exam is closed.'}, status=status.HTTP_403_FORBIDDEN)
+
         # Enrollment Gate
         if contest.visibility in ['invite_only', 'private']:
             is_enrolled = contest.participants.filter(user=user, is_active=True).exists()
@@ -911,9 +1085,9 @@ class ContestViewSet(viewsets.ModelViewSet):
     def student_session(self, request, pk=None):
         """Returns the session details (session_id, status) for a student in this contest"""
         contest = self.get_object()
-        student_id = request.query_params.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        student_id = acting_student_id(request, request.query_params.get('student_id'))
         if not student_id:
-            return Response({'error': 'student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'Login required'}, status=status.HTTP_403_FORBIDDEN)
             
         user = User.objects.filter(username=student_id).first() or User.objects.filter(email=student_id).first()
         if not user:
@@ -933,9 +1107,12 @@ class ContestViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def generate_mcqs(self, request, pk=None):
         """
-        Receives an uploaded reference file (PDF),
-        simulates Gemini AI optical parsing and syllabus synthesis,
-        and generates high-quality MCQ questions saved in the DB for this contest!
+        Generate MCQs for this contest from an uploaded reference document.
+
+        With GEMINI_API_KEY set, the document itself is sent to Gemini and the reply is
+        validated before saving (`source: "gemini"`). Otherwise -- or if generation
+        fails -- a fixed template set chosen from the file name is added and labelled
+        `source: "template"`, so it is never presented as AI output.
         """
         contest = self.get_object()
         uploaded_file = request.FILES.get('file')
@@ -1048,7 +1225,22 @@ class ContestViewSet(viewsets.ModelViewSet):
                 }
             ]
 
+        from .services.mcq_generator import gemini_available, generate_mcqs_from_document
+        source, warning = 'template', None
+        if gemini_available():
+            try:
+                uploaded_file.seek(0)
+                questions_payload = generate_mcqs_from_document(uploaded_file.name, uploaded_file.read())
+                source, topic = 'gemini', 'AI-generated from the uploaded document'
+            except Exception as e:
+                warning = f'AI generation failed ({e}); added template questions instead.'
+                print(f"[MCQ Generator] {warning}")
+        else:
+            warning = 'GEMINI_API_KEY is not configured; added template questions, not AI-generated ones.'
+
         from .models import MCQQuestion
+        from django.db.models import Max
+        start_order = (MCQQuestion.objects.filter(contest=contest).aggregate(m=Max('order'))['m'] or 0)
         created_mcqs = []
         for index, item in enumerate(questions_payload):
             mcq = MCQQuestion.objects.create(
@@ -1057,21 +1249,52 @@ class ContestViewSet(viewsets.ModelViewSet):
                 options=item['options'],
                 correct_option=item['correct'],
                 marks=item['marks'],
-                order=index + 1
+                order=start_order + index + 1  # append after existing questions
             )
             created_mcqs.append(mcq)
             
-        print(f"[AI Generator] Uploaded reference PDF '{file_name}' parsed successfully. Generated 5 MCQs for topic '{topic}'.")
+        print(f"[MCQ Generator] '{file_name}': added {len(created_mcqs)} MCQs (source={source}, topic='{topic}').")
         
         serializer = MCQQuestionSerializer(created_mcqs, many=True)
-        return Response({'success': True, 'questions': serializer.data})
+        return Response({'success': True, 'source': source, 'topic': topic, 'warning': warning,
+                         'questions': serializer.data})
 
 class ExamSessionViewSet(viewsets.ModelViewSet):
     queryset = ExamSession.objects.all()
     serializer_class = ExamSessionSerializer
     lookup_field = 'session_id'
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = ExamSession.objects.all()
+        if not user or not user.is_authenticated:
+            return qs.none()
+        if not user.is_staff:
+            # A logged-in student can only reach their own sessions (or unassigned ones,
+            # which are claimed during identity verification).
+            from django.db.models import Q
+            qs = qs.filter(Q(student=user) | Q(student__isnull=True))
+        return qs
+
+    def list(self, request, *args, **kwargs):
+        if not (request.user.is_authenticated and request.user.is_staff):
+            return Response({'error': 'Unauthorized'}, status=403)
+        return super().list(request, *args, **kwargs)
+
+    def _staff_only(self, request):
+        return None if (request.user.is_authenticated and request.user.is_staff) else \
+            Response({'error': 'Unauthorized'}, status=403)
+
+    def update(self, request, *args, **kwargs):
+        return self._staff_only(request) or super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        return self._staff_only(request) or super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        return self._staff_only(request) or super().destroy(request, *args, **kwargs)
     authentication_classes = [NoCSRFSessionAuthentication]
     lookup_field = 'session_id'  # <-- crucial
 
@@ -1276,10 +1499,14 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         from django.conf import settings
         
         session = self.get_object()
-        student_id = request.data.get('student_id') or (request.user.username if request.user and request.user.is_authenticated else None)
+        # Verify the logged-in student against *their own* reference photo; a
+        # client-supplied student_id must not select someone else's photo.
+        student_id = acting_student_id(request, request.data.get('student_id'))
         
         if not student_id:
-             return Response({'error': 'student_id is required'}, status=400)
+             return Response({'error': 'Login required'}, status=403)
+        if session.student and session.student.username != student_id:
+             return Response({'error': 'This session belongs to another student.'}, status=403)
         
         # Link student to session if not already set
         if not session.student:
@@ -1414,9 +1641,9 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def check_enrollment(self, request):
         """Check if a student has a registered reference photo."""
-        student_id = request.query_params.get('student_id')
+        student_id = acting_student_id(request, request.query_params.get('student_id'))
         if not student_id:
-             return Response({'error': 'student_id required'}, status=400)
+             return Response({'error': 'Login required'}, status=403)
              
         student_ref_dir = os.path.join(settings.MEDIA_ROOT, 'students', student_id)
         reg_path = os.path.join(student_ref_dir, 'reference.jpg')
@@ -1426,13 +1653,14 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         
         return Response({'enrolled': exists})
 
-    @action(detail=False, methods=['post'], permission_classes=[AllowAny])
+    @action(detail=False, methods=['post'])
     def enroll_biometric(self, request):
         """
         Self-service biometric enrollment.
         Saves photo to media/students/{student_id}/reference.jpg
         """
-        student_id = request.data.get('student_id')
+        # A student can only (re)enrol their own reference photo.
+        student_id = acting_student_id(request, request.data.get('student_id'))
         image_data = request.data.get('image')
         
         if not student_id or not image_data:
@@ -1529,13 +1757,23 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             except MCQQuestion.DoesNotExist:
                 continue
 
+        # Recompute from *all* saved answers: the quiz autosaves one answer per request,
+        # so using only this request's total would overwrite the score with the marks
+        # of the last clicked question.
+        total_score = sum(
+            sub.question.marks
+            for sub in session.mcq_submissions.select_related('question').all()
+            if sub.is_correct
+        )
         session.marks_obtained = total_score
         session.save(update_fields=['marks_obtained'])
 
-        # If MCQ-only, finalize session
-
-        if session.contest and session.contest.contest_type == 'mcq':
-
+        # Finalize only on an explicit request. The quiz workspace autosaves every
+        # answer through this endpoint, so finalizing implicitly here would end an
+        # MCQ-only exam (and its proctoring) on the student's very first click.
+        # Normal finalization happens via the session `submit` action.
+        finalize = str(request.data.get('finalize', '')).lower() in ('1', 'true')
+        if finalize and session.status != 'completed':
             session.is_submitted = True
             session.status = 'completed'
             from django.utils import timezone
@@ -1573,24 +1811,53 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             llm_score = request.data.get('llm_score', essay.llm_score)
             evaluation_rubric = request.data.get('evaluation_rubric', essay.evaluation_rubric)
             
+            if not request.user.is_authenticated or not request.user.is_staff:
+                return Response({'error': 'Only faculty can change essay grades.'}, status=403)
             essay.llm_score = llm_score
+            if isinstance(evaluation_rubric, dict):
+                evaluation_rubric = {**evaluation_rubric, 'status': 'faculty_graded'}
             essay.evaluation_rubric = evaluation_rubric
             essay.save(update_fields=['llm_score', 'evaluation_rubric'])
             
             serializer = EssaySubmissionSerializer(essay)
             return Response(serializer.data)
 
-        # POST logic
-        file_url = request.data.get('pdf_file_url')
-        if not file_url:
-            return Response({'error': 'pdf_file_url is required'}, status=400)
-            
-        student_obj = session.student if session.student else (request.user if request.user.is_authenticated else None)
-        if not student_obj:
-            student_obj = session.student
-            
+        # POST logic: the answer script is uploaded as multipart `file` (preferred).
+        # `pdf_file_url` is still accepted for an already-hosted document.
+        student_obj = session.student or (request.user if request.user.is_authenticated else None)
         if not student_obj:
             return Response({'error': 'No authenticated student linked to session'}, status=400)
+        if session.status == 'completed':
+            return Response({'error': 'This session has already been submitted.'}, status=400)
+
+        upload = request.FILES.get('file')
+        grading_source = None
+        if upload is not None:
+            allowed_ext = {'.pdf', '.png', '.jpg', '.jpeg'}
+            ext = os.path.splitext(upload.name)[1].lower()
+            if ext not in allowed_ext:
+                return Response({'error': 'Upload a PDF, PNG or JPEG answer script.'}, status=400)
+            if upload.size > 10 * 1024 * 1024:
+                return Response({'error': 'Answer script must be 10 MB or smaller.'}, status=400)
+
+            from django.utils.text import get_valid_filename
+            rel_dir = os.path.join('essays', student_obj.username, str(session.session_id))
+            abs_dir = os.path.join(settings.MEDIA_ROOT, rel_dir)
+            os.makedirs(abs_dir, exist_ok=True)
+            safe_name = f"{int(time.time())}_{get_valid_filename(os.path.basename(upload.name))}"
+            abs_path = os.path.join(abs_dir, safe_name)
+            with open(abs_path, 'wb') as dest:
+                for chunk in upload.chunks():
+                    dest.write(chunk)
+            grading_source = abs_path
+            file_url = request.build_absolute_uri(f"{settings.MEDIA_URL}{rel_dir}/{safe_name}".replace(os.sep, '/'))
+            if not file_url.startswith('http'):
+                file_url = '/' + file_url.lstrip('/')
+        else:
+            file_url = request.data.get('pdf_file_url')
+            if not file_url:
+                return Response({'error': 'Attach the answer script as `file`.'}, status=400)
+            grading_source = file_url
 
         # Get descriptive questions list if it's descriptive/hybrid
         descriptive_questions = []
@@ -1602,37 +1869,26 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                     'model_answer': dq.model_answer
                 })
 
-        # Try to execute real LLM evaluation using essay_evaluator
+        # AI grading. If it cannot run (no GEMINI_API_KEY, API error, unparsable reply),
+        # the script is kept and marked for manual review -- a score is never invented.
         try:
             from exams.services.essay_evaluator import evaluate_subjective_essay
-            rubric_payload = evaluate_subjective_essay(file_url, descriptive_questions=descriptive_questions)
-            llm_score = rubric_payload.get('llm_score', 75)
+            rubric_payload = evaluate_subjective_essay(grading_source, descriptive_questions=descriptive_questions)
+            llm_score = rubric_payload.get('llm_score')
+            if not isinstance(llm_score, (int, float)):
+                raise ValueError('Grader response did not contain a numeric llm_score.')
+            llm_score = int(max(0, min(100, llm_score)))
+            rubric_payload['status'] = 'graded'
         except Exception as e:
-            # Graceful Fallback if Gemini key is missing or API fails
-            print(f"[LLM Grader] Real evaluation failed: {e}. Falling back to simulation.")
-            import random
-            scores = [75, 82, 88, 92, 95]
-            llm_score = random.choice(scores)
-            
-            # Formulate mock feedback reflecting the actual questions
-            mock_justification = f"Real LLM evaluation failed to initialize (Error: {e}). Fallback score generated dynamically."
-            if descriptive_questions:
-                mock_justification += "\n\nSimulated grading review against Descriptive Questions:\n"
-                for idx, dq in enumerate(descriptive_questions, start=1):
-                    q_score = int(llm_score * (dq.get('max_marks', 10) / 100.0) * random.uniform(0.75, 0.95))
-                    mock_justification += f"Question {idx} ('{dq['question_text'][:40]}...'): Scored {q_score}/{dq['max_marks']} based on matching model criteria.\n"
-
+            print(f"[LLM Grader] Automatic evaluation unavailable: {e}. Marking for faculty review.")
+            llm_score = None
             rubric_payload = {
-                "llm_grader_version": "gemini-1.5-flash-mock",
-                "rubrics_eval": {
-                    "relevance": { "score": int(llm_score * 0.1), "out_of": 10, "feedback": "Concepts are well aligned with target guidelines (Mock)." },
-                    "technical_depth": { "score": int(llm_score * 0.08), "out_of": 10, "feedback": "Demonstrates strong understanding of algorithmic constraints (Mock)." }
-                },
-                "grammar_check": {
-                    "error_count": random.randint(0, 3),
-                    "corrections": []
-                },
-                "detailed_justification": mock_justification
+                'status': 'pending_review',
+                'grader_error': str(e),
+                'rubrics_eval': {},
+                'grammar_check': {'error_count': 0, 'corrections': []},
+                'detailed_justification': 'Automatic AI grading was unavailable for this submission. '
+                                          'Your answer script has been saved and will be graded by faculty.',
             }
 
         essay, created = EssaySubmission.objects.update_or_create(
@@ -1649,6 +1905,7 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             'ok': True,
             'essay_id': essay.id,
             'score': essay.llm_score,
+            'status': rubric_payload.get('status'),
             'rubric': essay.evaluation_rubric
         })
 
@@ -1796,39 +2053,26 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                 
                 # ─── SENTINEL PRIME: Automated Enforcement (RELAXED FOR TESTING) ───
                 # Support configurable strictness (low, medium, high) from request/params/headers
-                strictness = request.data.get('strictness', request.query_params.get('strictness', 'low')).lower()
-                if strictness not in ['low', 'medium', 'high']:
-                    strictness = 'low'
-
-                if strictness == 'low':
-                    risk_threshold = 0.98
-                    strike_limit = 50
-                elif strictness == 'high':
-                    risk_threshold = 0.90
-                    strike_limit = 15
-                else:  # medium
-                    risk_threshold = 0.95
-                    strike_limit = 30
+                # Strictness tiers, EMA and uncertainty gate are defined once in the
+                # `deployment` block of proctoring_ml_module/config.yaml (paper values).
+                from proctoring_ml_module.deployment_policy import resolve_tier, update_strikes
+                policy = getattr(proctor, 'deployment', {}) or {}
+                strictness, risk_threshold, strike_limit = resolve_tier(
+                    policy, request.data.get('strictness', request.query_params.get('strictness'))
+                )
 
                 smoothed_risk = proctor.latest_status.get('risk_score', 0.0)
                 uncertainty = proctor.latest_status.get('uncertainty', 0.0)
-                
-                # Uncertainty Gate: Suppress strikes if model uncertainty is high (>0.25)
-                is_uncertain = uncertainty > 0.25
 
-                if smoothed_risk > risk_threshold and not is_uncertain:
-                    if not hasattr(proctor, '_critical_strike_count'):
-                        proctor._critical_strike_count = 0
-                    proctor._critical_strike_count += 1
-                    
-                    if proctor._critical_strike_count >= strike_limit:
-                        session.last_command = 'TERMINATE'
-                        session.save(update_fields=['last_command'])
-                        print(f"[Sentinel Prime] AUTO-TERMINATING session {session_id} due to total sustained violation under {strictness} strictness.")
-                else:
-                    # Decay the strike count slowly to allow for more flexibility
-                    if hasattr(proctor, '_critical_strike_count') and proctor._critical_strike_count > 0:
-                        proctor._critical_strike_count -= 1
+                # Uncertainty-gated strike counter (shared with scripts/validate_deployment_policy.py)
+                strikes = update_strikes(
+                    getattr(proctor, '_critical_strike_count', 0), smoothed_risk, uncertainty, risk_threshold, policy
+                )
+                proctor._critical_strike_count = strikes
+                if strikes >= strike_limit:
+                    session.last_command = 'TERMINATE'
+                    session.save(update_fields=['last_command'])
+                    print(f"[Sentinel Prime] AUTO-TERMINATING session {session_id} due to total sustained violation under {strictness} strictness.")
 
                 # ─── Intervention Propagation ───
                 # Bundle the faculty's last_command into the real-time response
@@ -1916,7 +2160,7 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
 
         history = []
-        
+
         # 1. Try to load from live active proctoring instances
         proctor = PROCTORING_INSTANCES.get(session.session_id)
         if proctor and hasattr(proctor, 'get_risk_history'):
@@ -1924,7 +2168,28 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             # Return last 150 points max to keep payloads small
             for pt in raw_history[-150:]:
                 if isinstance(pt, dict):
-                    history.append(pt)
+                    # Live adapter entries are raw engine metrics keyed by epoch
+                    # timestamp; normalise them to the same shape as DB records.
+                    ts = pt.get('timestamp')
+                    if isinstance(ts, (int, float)):
+                        from datetime import datetime, timezone as dt_tz
+                        ts = datetime.fromtimestamp(ts, tz=dt_tz.utc).isoformat()
+                    risk = pt.get('smoothed_risk', pt.get('risk_score', pt.get('risk', 0.0)))
+                    vtype = pt.get('violation_type') or pt.get('violation')
+                    if vtype == 'SAFE':
+                        vtype = None
+                    meta = {
+                        k: float(v) for k, v in pt.items()
+                        if k not in ('timestamp', 'risk', 'risk_score', 'smoothed_risk', 'violation_type', 'violation')
+                        and isinstance(v, (int, float)) and not isinstance(v, bool)
+                    }
+                    history.append({
+                        "timestamp": ts or timezone.now().isoformat(),
+                        "risk_score": float(risk or 0.0),
+                        "violation": vtype,
+                        "frame_url": pt.get('frame_url'),
+                        "meta_data": meta,
+                    })
                 else:
                     history.append({
                         "timestamp": timezone.now().isoformat(),
@@ -1934,17 +2199,23 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                         "meta_data": {}
                     })
         
-        # 2. If memory history is empty, fall back to persistent ProctoringRecord models
-        if not history:
-            records = session.proctoring_records.all().order_by('timestamp')
-            for r in records:
-                history.append({
-                    "timestamp": r.timestamp.isoformat(),
-                    "risk_score": r.risk_score,
-                    "violation": r.violation_type,
-                    "frame_url": r.frame_path if r.frame_path else None,
-                    "meta_data": r.meta_data
-                })
+        # 2. Persistent ProctoringRecord models: the full timeline when no live buffer
+        #    exists, otherwise only evidence records (captured frames) merged in.
+        records = session.proctoring_records.all().order_by('timestamp')
+        if history:
+            records = records.exclude(frame_path__isnull=True).exclude(frame_path='')
+        for r in records:
+            meta = r.meta_data if isinstance(r.meta_data, dict) else {}
+            history.append({
+                "timestamp": r.timestamp.isoformat(),
+                "risk_score": float(r.risk_score or 0.0),
+                "violation": r.violation_type,
+                "frame_url": r.frame_path if r.frame_path else None,
+                "meta_data": {k: v for k, v in meta.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)}
+            })
+
+        # Chronological order (oldest first); the client reads the last entry as "current".
+        history.sort(key=lambda h: h.get("timestamp") or "")
 
         return Response({
             "session_id": session.session_id,
@@ -1978,8 +2249,13 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Invalid command'}, status=400)
             
         session.last_command = command
-        session.save(update_fields=['last_command'])
-        return Response({'status': 'Command queued', 'command': command})
+        # The exam clock stops while a proctor has the session paused.
+        if command == 'PAUSE':
+            session.pause()
+        elif command in ('RESUME', 'TERMINATE'):
+            session.resume()
+        session.save(update_fields=['last_command', 'paused_at', 'paused_seconds'])
+        return Response({'status': 'Command queued', 'command': command, 'seconds_left': session.seconds_left()})
 
 
 @api_view(['GET'])
@@ -2056,10 +2332,10 @@ class loginview(APIView):
             user = authenticate(request, username=user_obj.username, password=password)
 
             if user is not None:
-                try:
-                    is_verified = getattr(user, 'profile', None) and getattr(user.profile, 'is_verified', True)
-                except Exception:
-                    is_verified = True
+                # Only block accounts explicitly marked unverified. Users without a
+                # profile (e.g. created by `createsuperuser`) must still be able to log in.
+                profile = getattr(user, 'profile', None) if hasattr(user, 'profile') else None
+                is_verified = getattr(profile, 'is_verified', True) if profile is not None else True
                 if is_verified:
                     login(request, user)
                     return Response({'message': 'Login successful', 'redirect': '/student_dashboard'}, status=status.HTTP_200_OK)
@@ -2131,10 +2407,13 @@ class registerview(APIView):
         try:
             serializer = RegisterSerializer(data=request.data)
             if serializer.is_valid():
-                serializer.save()
+                user = serializer.save()
+                # Start an authenticated session so the SPA can continue straight
+                # to the dashboard after registering.
+                login(request, user, backend='django.contrib.auth.backends.ModelBackend')
                 return Response({
                     "message": "User registered successfully",
-                    "redirect": "/verification_pending"
+                    "redirect": "/dashboard"
                 }, status=status.HTTP_201_CREATED)
             # Return detailed validation errors
             error_message = "Registration failed. Please check the following:"
@@ -2183,10 +2462,10 @@ class faculty_loginview(APIView):
             user = authenticate(request, username=user_obj.username, password=password)
 
             if user is not None:
-                try:
-                    is_verified = getattr(user, 'profile', None) and getattr(user.profile, 'is_verified', True)
-                except Exception:
-                    is_verified = True
+                # Only block accounts explicitly marked unverified. Users without a
+                # profile (e.g. created by `createsuperuser`) must still be able to log in.
+                profile = getattr(user, 'profile', None) if hasattr(user, 'profile') else None
+                is_verified = getattr(profile, 'is_verified', True) if profile is not None else True
                 if is_verified:
                     login(request, user)
                     # Faculty redirect - can be customized later
@@ -2209,17 +2488,36 @@ class faculty_registerview(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        # Faculty accounts get staff rights (all student data, exam control), so
+        # self-registration requires the invite code configured on the server.
+        import hmac
+        expected = os.getenv('FACULTY_INVITE_CODE', '').strip()
+        provided = str(request.data.get('invite_code', '')).strip()
+        if not expected:
+            return Response({'error': 'Faculty self-registration is disabled. Ask an administrator to create your account.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        if not hmac.compare_digest(provided.encode(), expected.encode()):
+            return Response({'error': 'Invalid faculty invite code.'}, status=status.HTTP_403_FORBIDDEN)
+
         serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
             # Elevate to staff to grant access to proctoring dashboards
             user.is_staff = True
             user.save()
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             return Response({
                 "message": "Faculty registered successfully",
-                "redirect": "/login"
+                "redirect": "/faculty"
             }, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        error_details = []
+        for field, errors in serializer.errors.items():
+            msgs = errors if isinstance(errors, list) else [errors]
+            error_details.append(f"{field}: {', '.join(str(e) for e in msgs)}")
+        return Response({
+            "error": "; ".join(error_details) or "Registration failed.",
+            "details": serializer.errors
+        }, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
         return render(request, 'register.html', {'role': 'faculty'})

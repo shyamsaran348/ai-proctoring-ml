@@ -29,17 +29,16 @@ source venv/bin/activate
 ```
 
 ## Step 3: Install Dependencies
-The project relies on specific versions of ML packages (PyTorch, OpenCV) and Django. 
-Because OpenCV headless is required to avoid UI-thread binding issues on servers, run the following:
+All versions are pinned in `django_backend/requirements.txt` (verified together on Python 3.12):
 
 ```bash
-# Provide base PyTorch depending on your system 
-# (CPU-only version is faster to download and sufficient for inference testing)
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-
-# Install remaining requirements
-pip install opencv-python-headless numpy pandas PyYAML django djangorestframework django-cors-headers python-dotenv mongoengine
+python -m pip install -r django_backend/requirements.txt
 ```
+
+Notes:
+- **MediaPipe is pinned to 0.10.21** — the last release with the `mp.solutions` FaceMesh API that the gaze extractor uses (0.10.30+ removed it). It requires `numpy<2` and `protobuf<5`; the Google client libraries are pinned to versions compatible with that.
+- MediaPipe depends on `opencv-contrib-python`. **Do not also install `opencv-python` or `opencv-python-headless`** — they overwrite the same `cv2` module.
+- Use `python -m pip` rather than a bare `pip` if your venv was moved or copied (the `pip` launcher script keeps the old interpreter path).
 
 ## Step 4: Verify Machine Learning Weights
 Before starting the backend, verify that the `proctoring_ml_module/models/` directory contains the required pre-trained PyTorch weight files:
@@ -52,6 +51,15 @@ Before starting the backend, verify that the `proctoring_ml_module/models/` dire
 - `uc5_risk_gru_v3.pth`
 
 *(If missing, you can regenerate them by running the respective `train_*.py` scripts located in the `/ml` directory).*
+
+There is a single copy of the ML package at the project root (`proctoring_ml_module/`), used by both the Django server and the offline scripts. Model paths in `config.yaml` are resolved against the project root (`proctoring_ml_module/config_loader.py`), so it does not matter which directory a process starts in.
+
+Serving-time policy — EMA smoothing, the uncertainty gate, strictness tiers and fast-recovery parameters — lives in the `deployment:` block of `proctoring_ml_module/config.yaml`. To reproduce the deployment-policy numbers:
+```bash
+django_backend/venv/bin/python scripts/validate_deployment_policy.py
+```
+
+Known gap: there are no trained weights for the acoustic expert (`uc6_audio.pth`); it emits a neutral 0.5 with a loud-volume override until a trained model is provided.
 
 ## Step 5: Database Initialization (Django)
 The project uses SQLite by default, making setup seamless without requiring an external database server.
@@ -67,6 +75,16 @@ python manage.py migrate
 # Create an administrator account (Required to access the Faculty Dashboard)
 python manage.py createsuperuser 
 # (Follow the prompts to set username, email, and password)
+```
+
+## Step 5b: Environment Settings (`django_backend/.env`)
+See `django_backend/env.example`. Relevant keys:
+- `FACULTY_INVITE_CODE`: required to register a faculty (staff) account from the SPA's *Proctor* tab. Leave it empty to disable faculty self-registration; accounts made with `createsuperuser` or the Django admin can still log in.
+- `GEMINI_API_KEY` (optional) and `GEMINI_MODEL` (default `gemini-2.5-flash`): AI essay grading and AI MCQ generation. Without a key, essays are saved for **manual faculty grading** (no score is ever invented), and MCQ generation adds clearly labelled *template* questions.
+
+After pulling, apply migrations (`0015` adds the pause-aware exam clock):
+```bash
+cd django_backend && python manage.py migrate
 ```
 
 ## Step 6: Running the Server

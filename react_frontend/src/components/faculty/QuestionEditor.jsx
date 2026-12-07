@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   X, 
   Save, 
@@ -62,7 +62,11 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
       onClose();
     } catch (err) {
       console.error("Save failed:", err);
-      toast.error("Verification Error: Encryption keys mismatch. Repository rejected the payload.");
+      const data = err.response?.data;
+      const detail = data?.error || data?.detail || (data && typeof data === 'object'
+        ? Object.entries(data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ')
+        : null);
+      toast.error(`Save failed${detail ? `: ${detail}` : '.'}`);
     } finally {
       setIsLoading(false);
     }

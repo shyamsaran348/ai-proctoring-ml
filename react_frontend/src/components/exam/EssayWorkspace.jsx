@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Upload, FileText, CheckCircle2, AlertCircle, RefreshCw, Cpu, Award, BookOpen, AlertTriangle } from 'lucide-react';
 import api from '../../services/api';
 
-export default function EssayWorkspace({ sessionId, problemId, descriptiveQuestions = [] }) {
+export default function EssayWorkspace({ sessionId, descriptiveQuestions = [] }) {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [scanStep, setScanStep] = useState(0);
@@ -35,39 +35,28 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
     }
   };
 
-  const simulateUploading = () => {
+  const submitForGrading = async () => {
+    if (!file) return;
     setUploading(true);
     setScanStep(1);
-    
-    // Simulate OCR scanning process and secure S3 uploads step-by-step
-    setTimeout(() => {
-      setScanStep(2); // Scanning OCR
-      setTimeout(() => {
-        setScanStep(3); // Dispatching to Gemini Pro
-        setTimeout(() => {
-          performActualSubmit();
-        }, 1500);
-      }, 1500);
-    }, 1500);
-  };
-
-  const performActualSubmit = async () => {
+    setError(null);
     try {
-      // Simulate S3 URL pointer upload
-      const dummyUrl = `https://s3.amazonaws.com/ai-proctor-essays/student_${sessionId.split('-')[0]}/${file ? file.name : 'answer_script.pdf'}`;
-      
-      const res = await api.post(`/sessions/${sessionId}/upload_essay/`, {
-        pdf_file_url: dummyUrl
+      const form = new FormData();
+      form.append('file', file);
+      setScanStep(2);
+      // Upload the actual answer script; the backend stores it and runs AI grading.
+      const res = await api.post(`/sessions/${sessionId}/upload_essay/`, form, {
+        headers: { 'Content-Type': undefined },
+        timeout: 120000, // grading can take a while
       });
-      
+      setScanStep(3);
       if (res.data && res.data.ok) {
-        // Refetch essay to get full serializer fields
         await fetchExistingEssay();
       } else {
-        setError("Failed to verify evaluation payload.");
+        setError("The server did not confirm the submission.");
       }
     } catch (err) {
-      setError(err.response?.data?.error || "Error dispatching upload payload.");
+      setError(err.response?.data?.error || "Upload failed. Please try again.");
     } finally {
       setUploading(false);
       setScanStep(0);
@@ -76,10 +65,11 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
 
   const scanStepsText = [
     "",
-    "Establishing secure S3 storage uplink...",
-    "Executing optical character recognition (OCR) parsing...",
-    "Synthesizing response through LLM evaluation core..."
+    "Preparing answer script...",
+    "Uploading and grading (this can take up to a minute)...",
+    "Finalizing evaluation..."
   ];
+  const isPending = essayData && (essayData.llm_score === null || essayData.llm_score === undefined);
 
   return (
     <div className="flex flex-col h-full bg-[#1e293b] rounded-3xl overflow-hidden shadow-2xl border border-slate-700/80 text-white p-6 relative">
@@ -94,8 +84,8 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">Handwritten Scan & LLM Rubric Evaluation</p>
         </div>
         {essayData && (
-          <span className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 animate-pulse">
-            <CheckCircle2 size={12} /> Graded & Saved
+          <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 border ${isPending ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'}`}>
+            <CheckCircle2 size={12} /> {isPending ? 'Submitted · Awaiting Grading' : 'Graded & Saved'}
           </span>
         )}
       </div>
@@ -182,7 +172,7 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
                   </div>
                 </div>
                 <button
-                  onClick={(e) => { e.stopPropagation(); simulateUploading(); }}
+                  onClick={(e) => { e.stopPropagation(); submitForGrading(); }}
                   className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all shadow"
                 >
                   Submit for Grading
@@ -214,16 +204,16 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
               <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl"></div>
               
               <div className="space-y-1">
-                <span className="text-[9px] font-mono text-emerald-400 uppercase tracking-wider bg-emerald-500/5 px-2 py-0.5 rounded border border-emerald-500/10">
-                  Evaluation Verified
+                <span className={`text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 rounded border ${isPending ? 'text-amber-400 bg-amber-500/5 border-amber-500/10' : 'text-emerald-400 bg-emerald-500/5 border-emerald-500/10'}`}>
+                  {isPending ? 'Pending Faculty Review' : 'AI Evaluation'}
                 </span>
                 <h4 className="text-sm font-semibold uppercase tracking-wider text-slate-100 mt-1.5">Subjective Grade Verdict</h4>
-                <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate max-w-[240px]">File: {essayData.pdf_file_url.split('/').pop()}</p>
+                <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate max-w-[240px]">File: {(essayData.pdf_file_url || '').split('/').pop()}</p>
               </div>
  
               <div className="text-center shrink-0">
                 <div className="w-16 h-16 rounded-full border-2 border-slate-800 border-t-emerald-500 flex flex-col items-center justify-center bg-slate-950/80 shadow relative">
-                  <p className="text-xl font-bold text-emerald-400 leading-none">{essayData.llm_score}</p>
+                  <p className="text-xl font-bold text-emerald-400 leading-none">{isPending ? '—' : essayData.llm_score}</p>
                   <p className="text-[8px] font-mono text-slate-500 uppercase tracking-wider mt-0.5">/ 100</p>
                 </div>
               </div>
@@ -258,7 +248,7 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
             </div>
  
             {/* Grammar / Corrections block */}
-            {essayData.evaluation_rubric?.grammar_check && (
+            {essayData.evaluation_rubric?.grammar_check && !isPending && (
               <div className="bg-slate-900/10 rounded-xl p-5 border border-slate-800/80 space-y-3">
                 <div className="flex justify-between items-center">
                   <h4 className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -300,7 +290,7 @@ export default function EssayWorkspace({ sessionId, problemId, descriptiveQuesti
             <div className="pt-1">
               <button
                 onClick={() => {
-                  if (window.confirm("Resubmitting will overwrite your current subjective AI-awarded score. Are you sure you want to proceed?")) {
+                  if (window.confirm("Resubmitting replaces your current answer script and its grade. Continue?")) {
                     setEssayData(null);
                     setFile(null);
                   }

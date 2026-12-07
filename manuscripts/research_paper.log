@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.4.3)  23 JUL 2026 20:52
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.4.3)  7 DEC 2026 10:45
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -475,55 +475,43 @@ File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 
 
 ]
-Underfull \hbox (badness 2261) in paragraph at lines 68--69
-\OT1/ptm/m/n/10 across three pri-mary tech-no-log-i-cal paradigms: bio-met-ric
- []
-
-
-Underfull \hbox (badness 3417) in paragraph at lines 84--85
+Underfull \hbox (badness 3417) in paragraph at lines 77--78
 []\OT1/ptm/m/n/10 The pro-posed Tem-po-ral Be-hav-ioral In-fer-ence En-gine
  []
 
-[2]
-<paper_figures/ieee_evidence_accumulation.png, id=163, 526.8483pt x 333.1647pt>
-
-File: paper_figures/ieee_evidence_accumulation.png Graphic file (type png)
-<use paper_figures/ieee_evidence_accumulation.png>
-Package pdftex.def Info: paper_figures/ieee_evidence_accumulation.png  used on 
-input line 137.
+<figures/ieee_architecture.png, id=108, 434.3427pt x 348.3414pt>
+File: figures/ieee_architecture.png Graphic file (type png)
+<use figures/ieee_architecture.png>
+Package pdftex.def Info: figures/ieee_architecture.png  used on input line 80.
+(pdftex.def)             Requested size: 252.0pt x 202.10724pt.
+[2 <./figures/ieee_architecture.png>]
+<figures/ieee_evidence_accumulation.png, id=138, 526.8483pt x 333.1647pt>
+File: figures/ieee_evidence_accumulation.png Graphic file (type png)
+<use figures/ieee_evidence_accumulation.png>
+Package pdftex.def Info: figures/ieee_evidence_accumulation.png  used on input 
+line 137.
 (pdftex.def)             Requested size: 252.0pt x 159.35803pt.
-
-Underfull \hbox (badness 10000) in paragraph at lines 183--183
-[]\OT1/ptm/m/n/8 120-frame (Bi-
+ [3 <./figures/ieee_evidence_accumulation.png>]
+Underfull \hbox (badness 3503) in paragraph at lines 222--224
+\OT1/ptm/m/n/10 four base-line sys-tems rep-re-sent-ing in-creas-ingly ca-pa-bl
+e
  []
 
-
-Underfull \hbox (badness 10000) in paragraph at lines 183--183
-[]\OT1/ptm/m/n/8 120-frame (Bi-
- []
-
-
-Underfull \vbox (badness 1688) has occurred while \output is active []
-
- [3 <./paper_figures/ieee_evidence_accumulation.png>] [4]
-<paper_figures/ieee_performance_results.png, id=202, 674.7609pt x 289.5618pt>
-File: paper_figures/ieee_performance_results.png Graphic file (type png)
-<use paper_figures/ieee_performance_results.png>
-Package pdftex.def Info: paper_figures/ieee_performance_results.png  used on in
-put line 270.
-(pdftex.def)             Requested size: 252.0pt x 108.13914pt.
-<paper_figures/ieee_pose_gaze_decoupling.png, id=205, 419.6478pt x 311.4837pt>
-File: paper_figures/ieee_pose_gaze_decoupling.png Graphic file (type png)
-<use paper_figures/ieee_pose_gaze_decoupling.png>
-Package pdftex.def Info: paper_figures/ieee_pose_gaze_decoupling.png  used on i
-nput line 300.
+[4]
+<figures/ieee_performance_results.png, id=171, 512.3943pt x 185.493pt>
+File: figures/ieee_performance_results.png Graphic file (type png)
+<use figures/ieee_performance_results.png>
+Package pdftex.def Info: figures/ieee_performance_results.png  used on input li
+ne 233.
+(pdftex.def)             Requested size: 252.0pt x 91.22635pt.
+<figures/ieee_pose_gaze_decoupling.png, id=173, 419.6478pt x 311.4837pt>
+File: figures/ieee_pose_gaze_decoupling.png Graphic file (type png)
+<use figures/ieee_pose_gaze_decoupling.png>
+Package pdftex.def Info: figures/ieee_pose_gaze_decoupling.png  used on input l
+ine 264.
 (pdftex.def)             Requested size: 252.0pt x 187.04851pt.
- [5 <./paper_figures/ieee_performance_results.png> <./paper_figures/ieee_pose_g
-aze_decoupling.png>]
-Underfull \hbox (badness 2865) in paragraph at lines 368--369
-\OT1/ptm/m/n/10 (2) De-ploy-ing lightweight back-bones (Mo-bileNetV3) to
- []
-
+ [5 <./figures/ieee_performance_results.png> <./figures/ieee_pose_gaze_decoupli
+ng.png>]
 
 ** Conference Paper **
 Before submitting the final camera ready copy, remember to:
@@ -541,38 +529,40 @@ LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
 Package rerunfilecheck Info: File `research_paper.out' has not changed.
-(rerunfilecheck)             Checksum: D84A8AB70EA778054DF9EDF4812AB7F4;4898.
+(rerunfilecheck)             Checksum: E828164AA6AAF95495C88590A35CB7B4;3046.
  ) 
 Here is how much of TeX's memory you used:
- 11409 strings out of 467525
- 176986 string characters out of 5418983
- 616085 words of memory out of 5000000
- 40092 multiletter control sequences out of 15000+600000
- 672897 words of font info for 136 fonts, out of 8000000 for 9000
+ 11405 strings out of 467525
+ 177031 string characters out of 5418983
+ 618305 words of memory out of 5000000
+ 40097 multiletter control sequences out of 15000+600000
+ 671790 words of font info for 135 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 75i,11n,79p,1398b,546s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 75i,10n,79p,1638b,544s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb
-></usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb>
-</usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb><
-/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></u
-sr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr
-/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/l
-ocal/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/loc
-al/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local
-/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></usr/local/te
-xlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/texli
-ve/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/texlive/
-2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/2
-026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/202
-6/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2026/
-texmf-dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2026/texmf-dist
-/fonts/type1/urw/times/utmbi8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/ty
-pe1/urw/times/utmr8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw/ti
-mes/utmri8a.pfb>
-Output written on research_paper.pdf (6 pages, 993947 bytes).
+></usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx8.pfb><
+/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></
+usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></u
+sr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr
+/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr/l
+ocal/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/loc
+al/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/local
+/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local/t
+exlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/texl
+ive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/texlive
+/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/local/texlive/20
+26/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/202
+6/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2026/
+texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2026/te
+xmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2026/texm
+f-dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2026/texmf-dist/fon
+ts/type1/urw/times/utmbi8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/
+urw/times/utmr8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw/times/
+utmri8a.pfb>
+Output written on research_paper.pdf (6 pages, 992868 bytes).
 PDF statistics:
- 316 PDF objects out of 1000 (max. 8388607)
- 263 compressed objects within 3 object streams
- 71 named destinations out of 1000 (max. 500000)
- 224 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 294 PDF objects out of 1000 (max. 8388607)
+ 235 compressed objects within 3 object streams
+ 63 named destinations out of 1000 (max. 500000)
+ 173 words of extra memory for PDF output out of 10000 (max. 10000000)
 

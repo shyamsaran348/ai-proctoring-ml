@@ -38,5 +38,10 @@ urlpatterns = [
     path('dashboard_stats/', views.dashboard_stats, name='dashboard_stats'),
     path('proctoring_pulse/', views.proctoring_pulse, name='proctoring_pulse'),
     path('auth/session-check/', views.AuthSessionCheckView.as_view(), name='api_session_check'),
+    path('auth/logout/', views.logout_view, name='api_logout'),
+    path('health-check/', views.health_check, name='api_health_check'),
+    path('users/', views.list_users, name='api_users'),
+    path('proctoring_records/', views.list_proctoring_records, name='api_proctoring_records'),
+    path('active_sessions/', views.list_active_sessions, name='api_active_sessions'),
 ]
 

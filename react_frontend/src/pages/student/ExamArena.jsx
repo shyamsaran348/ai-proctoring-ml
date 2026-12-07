@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import PreFlightCheck from '../../components/exam/PreFlightCheck';
@@ -11,6 +11,10 @@ import QuizWorkspace from '../../components/exam/QuizWorkspace';
 import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen, Calculator, ShieldCheck } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import ConfirmModal from '../../components/exam/ConfirmModal';
+
+// Backend counters (ExamSession.tab_switches / copy_paste_attempts / right_click_attempts)
+// key on these event names.
+const EVENT_TYPE_MAP = { TAB_SWITCH: 'tab_switch', CLIPBOARD_ACCESS: 'copy_paste', RIGHT_CLICK: 'right_click' };
 
 export default function ExamArena() {
   const { sessionId } = useParams();
@@ -53,8 +57,17 @@ export default function ExamArena() {
     setLockReason(reason);
   }, []);
 
+  const lastViolationAt = useRef({});
+
   const reportViolation = useCallback(async (type) => {
     if (!sessionId) return;
+    // A single focus loss fires several browser events (blur + visibilitychange);
+    // count each kind at most once per 2 s, and treat blur right after a tab switch as the same incident.
+    const now = Date.now();
+    const seen = lastViolationAt.current;
+    if (now - (seen[type] || 0) < 2000) return;
+    if (type === 'WINDOW_BLUR' && (document.hidden || now - (seen.TAB_SWITCH || 0) < 2000)) return;
+    seen[type] = now;
     console.log(`Security Protocol Violation: ${type}`);
     setSecurityLogs(prev => [{
       id: Date.now(),
@@ -64,10 +77,11 @@ export default function ExamArena() {
     }, ...prev].slice(0, 5));
 
     try {
-      await api.post(`/sessions/${sessionId}/frame/`, {
-        primary_violation: type,
-        risk_score: 1.0, 
-        risk_components: { [type.toLowerCase()]: 1 }
+      // Browser-level security events are logged on the exam session
+      // (ExamSession.suspicious_activities + counters), not the ML frame stream.
+      await api.post(`/sessions/${sessionId}/event/`, {
+        type: EVENT_TYPE_MAP[type] || type.toLowerCase(),
+        description: `${type} at ${new Date().toISOString()}`
       });
     } catch (err) {
       console.error("Failed to report high-priority security event.", err);
@@ -85,14 +99,28 @@ export default function ExamArena() {
       setIsPaused(false);
       setIsLocked(false);
       setLockReason(null);
+      // Resync with the server clock, which excluded the paused interval.
+      api.get(`/sessions/${sessionId}/`)
+        .then(res => { if (typeof res.data.seconds_left === 'number') setTimeLeft(res.data.seconds_left); })
+        .catch(() => {});
     } else if (cmd === 'TERMINATE') {
-      navigate('/dashboard', { state: { error: 'Your session was terminated by a proctor.' } });
+      // Close the session server-side so it cannot simply be re-entered.
+      api.post(`/sessions/${sessionId}/submit/`, { finalize: true })
+        .catch(() => {})
+        .finally(() => {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+          navigate('/dashboard', { state: { error: 'Your session was terminated by a proctor.' } });
+        });
     }
-  }, [triggerIronCurtain, navigate, toast]);
+  }, [triggerIronCurtain, navigate, toast, sessionId]);
 
   const handleRiskUpdate = useCallback((data) => {
     setRiskData(data);
-    setCameraConnected(true);
+    // is_active === false means the server has no live proctoring engine for this
+    // session (e.g. it restarted) -- frames are not being analysed.
+    setCameraConnected(data.components?.is_active !== false);
     if (data.last_command && data.last_command !== 'NONE') {
       processCommand(data.last_command);
     }
@@ -101,12 +129,8 @@ export default function ExamArena() {
   const handleCameraError = useCallback((errMsg) => {
     setCameraConnected(false);
     console.error(errMsg);
-  }, []);
-
-  const handleAutoSubmit = useCallback(() => {
-    console.log("Time expired. Triggering auto-submit...");
-    handleFinalizeAttempt(true);
-  }, []);
+    reportViolation('CAMERA_UNAVAILABLE');
+  }, [reportViolation]);
 
   const handleBiometricComplete = useCallback(async () => {
     setIsVerified(true);
@@ -117,13 +141,29 @@ export default function ExamArena() {
     const fetchSessionInfo = async () => {
       try {
         const res = await api.get(`/sessions/${sessionId}/`);
+        if (res.data.status === 'completed' || res.data.is_submitted) {
+          toast.info("This assessment has already been submitted.");
+          navigate('/dashboard', { replace: true });
+          return;
+        }
         setSessionData(res.data);
-        setTimeLeft(res.data.time_remaining || 3600);
+        // Server-side countdown, so reloading the page cannot restart the clock
+        setTimeLeft(typeof res.data.seconds_left === 'number' ? res.data.seconds_left : (res.data.time_remaining || 3600));
+        if (res.data.is_paused) {
+          // Reloaded while a proctor has the session paused: stay locked.
+          setIsPaused(true);
+          setIsLocked(true);
+          setLockReason('FACULTY_PAUSED_SESSION');
+        }
         
+        const hasProblems = (res.data.problems && res.data.problems.length > 0) || !!res.data.problem;
         if (res.data.contest_type === 'mcq') {
           setActiveWorkspaceTab('quiz');
         } else if (res.data.contest_type === 'descriptive') {
           setActiveWorkspaceTab('essay');
+        } else if (!hasProblems && res.data.mcqs?.length > 0) {
+          // Hybrid exam without coding problems: open on the quiz instead of an empty editor
+          setActiveWorkspaceTab('quiz');
         }
         
         // Load the problems list
@@ -135,7 +175,7 @@ export default function ExamArena() {
           setProblemsList([singleProb]);
           setActiveProblemId(singleProb.id);
         }
-      } catch (err) {
+      } catch {
         toast.error("Session invalid or expired.");
         navigate('/dashboard');
       } finally {
@@ -152,7 +192,7 @@ export default function ExamArena() {
       try {
         const probRes = await api.get(`/problems/${activeProblemId}/`);
         setProblem(probRes.data);
-      } catch (err) {
+      } catch {
         console.error("Failed to load problem details.");
       }
     };
@@ -174,20 +214,46 @@ export default function ExamArena() {
     }
   };
 
-  useEffect(() => {
-    if (!isArenaActive || timeLeft <= 0) return;
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleAutoSubmit();
-          return 0;
-        }
-        return prev - 1;
+  const executeFinalizeAttempt = useCallback(async () => {
+    setIsConfirmModalOpen(false);
+    try {
+      await api.post(`/sessions/${sessionId}/submit/`, {
+        finalize: true
       });
+      toast.success("Secure Assessment Node Finalized. Your attempts have been saved.");
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      setTimeout(() => {
+        navigate('/dashboard');
+      }, 1500);
+    } catch (err) {
+      toast.error("Failed to finalize session: " + (err.response?.data?.error || "Unknown error"));
+    }
+  }, [sessionId, toast, navigate]);
+
+  const handleFinalizeAttempt = () => {
+    setIsConfirmModalOpen(true);
+  };
+
+  // Countdown (pure state update; side effects live in the effect below)
+  useEffect(() => {
+    if (!isArenaActive || isPaused) return;
+    const timer = setInterval(() => {
+      setTimeLeft(prev => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(timer);
-  }, [isArenaActive, timeLeft, handleAutoSubmit]);
+  }, [isArenaActive, isPaused]);
+
+  // Auto-submit exactly once when time runs out
+  const autoSubmittedRef = useRef(false);
+  useEffect(() => {
+    if (isArenaActive && timeLeft === 0 && !autoSubmittedRef.current) {
+      autoSubmittedRef.current = true;
+      console.log("Time expired. Triggering auto-submit...");
+      executeFinalizeAttempt();
+    }
+  }, [isArenaActive, timeLeft, executeFinalizeAttempt]);
 
   useEffect(() => {
     if (!isArenaActive) return;
@@ -197,7 +263,9 @@ export default function ExamArena() {
       }
     };
     const handleBlur = () => {
-      reportViolation('WINDOW_BLUR');
+      // Blur usually fires just before visibilitychange; wait briefly so a tab switch
+      // is recorded once (as TAB_SWITCH) rather than twice.
+      setTimeout(() => reportViolation('WINDOW_BLUR'), 300);
     };
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
@@ -225,28 +293,6 @@ export default function ExamArena() {
     };
   }, [isArenaActive, reportViolation, toast]);
 
-  const handleFinalizeAttempt = (isAuto = false) => {
-    if (isAuto) {
-      executeFinalizeAttempt();
-    } else {
-      setIsConfirmModalOpen(true);
-    }
-  };
-
-  const executeFinalizeAttempt = async () => {
-    setIsConfirmModalOpen(false);
-    try {
-      await api.post(`/sessions/${sessionId}/submit/`, {
-        finalize: true
-      });
-      toast.success("Secure Assessment Node Finalized. Your attempts have been saved.");
-      setTimeout(() => {
-        navigate('/dashboard');
-      }, 1500);
-    } catch (err) {
-      toast.error("Failed to finalize session: " + (err.response?.data?.error || "Unknown error"));
-    }
-  };
 
   if (isLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-gray-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div></div>;
@@ -349,7 +395,7 @@ export default function ExamArena() {
              </div>
              <div>
                <h1 className="text-xl font-black text-slate-800 tracking-tight leading-tight uppercase">
-                 {sessionData?.contest?.title || 'Secure Assessment Node'}
+                 {sessionData?.contest_title || sessionData?.problem?.title || 'Secure Assessment Node'}
                </h1>
                <div className="flex items-center gap-2 mt-0.5">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
@@ -373,7 +419,7 @@ export default function ExamArena() {
              </button>
              <button 
                className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 transition-all active:scale-95"
-               onClick={() => handleFinalizeAttempt(false)}
+               onClick={handleFinalizeAttempt}
              >
                Finalize Attempt
              </button>
@@ -450,8 +496,14 @@ export default function ExamArena() {
                       </div>
                     )}
                   </div>
-                ) : (
+                ) : activeProblemId ? (
                   <div className="py-20 text-center text-slate-400 animate-pulse">Loading problem descriptor...</div>
+                ) : (
+                  <div className="py-16 text-center text-slate-400 text-sm font-medium">
+                    {sessionData?.contest_type === 'mcq' || sessionData?.contest_type === 'descriptive'
+                      ? 'Answer the questions in the workspace on the right.'
+                      : 'No coding problem is assigned to this exam.'}
+                  </div>
                 )}
              </div>
 
@@ -534,6 +586,7 @@ export default function ExamArena() {
                          Multiple Choice Quiz
                       </button>
                    )}
+                   {sessionData?.contest_type === 'hybrid' && (
                    <button 
                       onClick={() => setActiveWorkspaceTab('essay')}
                       className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
@@ -544,13 +597,18 @@ export default function ExamArena() {
                    >
                       Subjective Upload & AI Rubric
                    </button>
+                   )}
                 </div>
              )}
 
              <div className="flex-1 min-h-0">
-                {activeWorkspaceTab === 'code' && (
+                {activeWorkspaceTab === 'code' && (activeProblemId ? (
                    <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
-                )}
+                ) : (
+                   <div className="h-full min-h-[350px] flex items-center justify-center text-center rounded-2xl border border-dashed border-slate-300 bg-white text-slate-400 text-xs font-black uppercase tracking-widest p-8">
+                      No coding problems have been assigned to this exam yet.
+                   </div>
+                ))}
                 {activeWorkspaceTab === 'essay' && (
                    <EssayWorkspace 
                       sessionId={sessionId} 
@@ -591,7 +649,7 @@ export default function ExamArena() {
                      const sanitized = calcExpression.replace(/[^0-9+\-*/().]/g, '');
                      const result = Function(`"use strict"; return (${sanitized})`)();
                      setCalcExpression(String(result));
-                   } catch (err) {
+                   } catch {
                      setCalcExpression('Error');
                    }
                  } else if (char === '←') {

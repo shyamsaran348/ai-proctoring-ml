@@ -37,3 +37,24 @@ inference:
     resize: 224
     mean: [0.485, 0.456, 0.406]
     std: [0.229, 0.224, 0.225]
+
+# ---------------------------------------------------------------------------
+# Real-time deployment policy (journal paper, Sec. "Real-Time Temporal
+# Smoothing, Dynamic Strictness, and Uncertainty-Gate Filters" and
+# "Heuristic Fast-Recovery Dynamics"). These act on the RFE output at serving
+# time only; they do not affect the offline evaluation metrics.
+# ---------------------------------------------------------------------------
+deployment:
+  ema_alpha: 0.85              # rho_s(t) = a * rho_s(t-1) + (1 - a) * rho(t)
+  uncertainty_gate: 0.25       # sigma_t above this suppresses + decays strikes
+  strictness:                  # theta = activation threshold, k_limit = strike limit (frames)
+    low:    {theta: 0.98, k_limit: 50}
+    medium: {theta: 0.95, k_limit: 30}
+    high:   {theta: 0.90, k_limit: 15}
+  default_strictness: low
+  fast_recovery:
+    enabled: true
+    horizon_frames: 15         # C_t >= 15 consecutive clean frames -> h_t <- 0
+    min_identity_sim: 0.70     # gamma_S
+    max_presence: 0.60         # gamma_P
+    max_gaze: 0.70             # gamma_G

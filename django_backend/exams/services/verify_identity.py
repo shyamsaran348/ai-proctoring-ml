@@ -16,10 +16,8 @@ _UC1_ENGINE = None
 def get_engine():
     global _UC1_ENGINE
     if _UC1_ENGINE is None:
-        config_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../proctoring_ml_module/config.yaml'))
-        import yaml
-        with open(config_path, 'r') as f:
-            config = yaml.safe_load(f)
+        from proctoring_ml_module.config_loader import load_config
+        config = load_config()  # model paths resolved against the project root
         _UC1_ENGINE = UC1Engine(config)
     return _UC1_ENGINE
 

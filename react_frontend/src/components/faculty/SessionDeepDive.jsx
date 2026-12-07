@@ -32,6 +32,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
   const [submissions, setSubmissions] = useState([]);
   const [isSubmissionsLoading, setIsSubmissionsLoading] = useState(false);
   const [selectedSubmission, setSelectedSubmission] = useState(null);
+  const [historyError, setHistoryError] = useState(null);
 
   // Subjective Essay Grading States
   const [essay, setEssay] = useState(null);
@@ -58,10 +59,10 @@ export default function SessionDeepDive({ sessionId, onClose }) {
       setIsEssayLoading(true);
       const res = await api.get(`/sessions/${sessionId}/upload_essay/`);
       setEssay(res.data);
-      setEditedScore(res.data.llm_score);
+      setEditedScore(res.data.llm_score ?? 0);
       setEditedJustification(res.data.evaluation_rubric?.detailed_justification || '');
       setEditedRubrics(res.data.evaluation_rubric?.rubrics_eval || {});
-    } catch (err) {
+    } catch {
       console.warn("No essay uploaded for this session yet.");
       setEssay(null);
     } finally {
@@ -85,7 +86,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
       
       setEssay(res.data);
       toast.success("Subjective rubric and scores adjusted successfully.");
-    } catch (err) {
+    } catch {
       toast.error("Failed to synchronize modified grading results.");
     } finally {
       setIsSavingEssay(false);
@@ -96,7 +97,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
     try {
       await api.post(`/sessions/${sessionId}/send_command/`, { command });
       toast.success(`${command} signal broadcasted to Sentinel node.`);
-    } catch (err) {
+    } catch {
       toast.error("Command broadcast failure - Check proctoring node connectivity.");
     }
   };
@@ -109,7 +110,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
       if (res.data.length > 0 && !selectedSubmission) {
         setSelectedSubmission(res.data[0]);
       }
-    } catch (err) {
+    } catch {
       console.error("Failed to fetch student submissions.");
     } finally {
       setIsSubmissionsLoading(false);
@@ -119,23 +120,24 @@ export default function SessionDeepDive({ sessionId, onClose }) {
   const fetchHistory = async () => {
     try {
       setIsLoading(true);
+      setHistoryError(null);
       const res = await api.get(`/sessions/${sessionId}/session_history/`);
-      setData(res.data);
+      setData({ ...res.data, history: Array.isArray(res.data?.history) ? res.data.history : [] });
     } catch (err) {
-      console.error("Failed to fetch session deep dive.");
-      // Fallback
-      setData({
-        session_id: sessionId,
-        student_id: 'shyamsaran348',
-        history: [
-          { timestamp: new Date().toISOString(), risk_score: 0.85, violation: 'eye_drift_prolonged', frame_url: null, meta_data: { uc4_drift: 0.92, gam_gaze: 0.88, num_faces: 1 } },
-          { timestamp: new Date(Date.now() - 30000).toISOString(), risk_score: 0.12, violation: null, frame_url: null, meta_data: { uc4_drift: 0.05, gam_gaze: 0.1, num_faces: 1 } },
-        ]
-      });
+      console.error("Failed to fetch session deep dive.", err);
+      setData({ session_id: sessionId, student_id: 'Unknown', history: [] });
+      setHistoryError(err.response?.data?.error || 'Could not load proctoring history for this session.');
     } finally {
       setIsLoading(false);
     }
   };
+
+  // History is chronological (oldest first); the newest entry is the current state.
+  const history = data?.history || [];
+  const latest = history.length > 0 ? history[history.length - 1] : null;
+  const latestMeta = latest?.meta_data || {};
+  const pct = (v) => Math.max(0, Math.min(100, Number(v) * 100 || 0));
+  const evidence = [...history].reverse().find(h => h.frame_url);
 
   if (!sessionId) return null;
 
@@ -300,7 +302,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                      <button 
                                         onClick={() => {
                                            navigator.clipboard.writeText(selectedSubmission.code);
-                                           alert("Source code successfully copied to ledger clipboard.");
+                                           toast.success("Source code copied to clipboard.");
                                         }}
                                         className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl transition-all border border-white/10 text-[9px] font-black uppercase tracking-widest flex items-center gap-1.5 active:scale-95"
                                      >
@@ -319,7 +321,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                   </h4>
                                   
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                     {selectedSubmission.test_results?.map((tr, idx) => {
+                                     {selectedSubmission.test_results?.map((tr) => {
                                         const isPrivate = tr.test_case_name.toLowerCase().includes('private') || tr.test_case_name.toLowerCase().includes('stress');
                                         return (
                                            <div 
@@ -397,14 +399,23 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                  <FileText size={24} />
                               </div>
                               <div className="min-w-0 flex-1">
-                                 <p className="text-xs font-black text-slate-900 truncate">Handwritten Scan Script</p>
+                                 <p className="text-xs font-black text-slate-900 truncate">
+                                    Answer Script · {essay.evaluation_rubric?.status === 'pending_review'
+                                      ? <span className="text-amber-600">Needs manual grading</span>
+                                      : essay.evaluation_rubric?.status === 'faculty_graded'
+                                        ? <span className="text-emerald-600">Faculty graded</span>
+                                        : <span className="text-indigo-600">AI graded</span>}
+                                 </p>
+                                 {essay.evaluation_rubric?.grader_error && (
+                                    <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-2">AI grader: {essay.evaluation_rubric.grader_error}</p>
+                                 )}
                                  <a 
                                     href={essay.pdf_file_url} 
                                     target="_blank" 
                                     rel="noopener noreferrer" 
                                     className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 truncate block mt-0.5"
                                  >
-                                    View S3 PDF Object →
+                                    Open answer script →
                                  </a>
                               </div>
                            </div>
@@ -524,7 +535,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                 <Activity size={12} /> Current Risk
                              </h4>
                              <p className="text-2xl font-black text-rose-600">
-                                { (data.history[0]?.risk_score * 100 || 0).toFixed(0) }%
+                                { pct(latest?.risk_score).toFixed(0) }%
                              </p>
                           </div>
                           <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
@@ -538,7 +549,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                 <Crosshair size={12} /> Violation Count
                              </h4>
                              <p className="text-2xl font-black text-indigo-400">
-                                { data.history.filter(h => h.violation).length }
+                                { history.filter(h => h.violation).length }
                              </p>
                           </div>
                        </div>
@@ -553,7 +564,13 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                 </h3>
                                 
                                 <div className="space-y-4 max-h-[480px] overflow-y-auto custom-scrollbar pr-2">
-                                   {data.history.map((event, idx) => (
+                                   {historyError && (
+                                      <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 text-rose-700 text-xs font-bold">{historyError}</div>
+                                   )}
+                                   {!historyError && history.length === 0 && (
+                                      <div className="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-slate-400 text-xs font-bold text-center uppercase tracking-widest">No proctoring telemetry recorded for this session yet.</div>
+                                   )}
+                                   {[...history].reverse().map((event, idx) => (
                                       <div key={idx} className={`p-5 rounded-2xl border transition-all ${
                                          event.violation ? 'bg-red-50/30 border-red-100' : 'bg-slate-50/50 border-slate-100'
                                       }`}>
@@ -571,15 +588,15 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                             </div>
                                             <div className="text-right">
                                                <p className={`text-sm font-black ${event.risk_score > 0.7 ? 'text-red-600' : 'text-slate-400'}`}>
-                                                  { (event.risk_score * 100).toFixed(0) }%
+                                                  { pct(event.risk_score).toFixed(0) }%
                                                </p>
                                                <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mt-0.5">Fusion Risk</p>
                                             </div>
                                          </div>
 
-                                         {event.meta_data && (
+                                         {event.meta_data && typeof event.meta_data === 'object' && (
                                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-4">
-                                               {Object.entries(event.meta_data).map(([key, val]) => (
+                                               {Object.entries(event.meta_data).filter(([, val]) => ['number', 'string'].includes(typeof val)).map(([key, val]) => (
                                                   <div key={key} className="bg-white/60 p-2 rounded-xl border border-slate-100/50">
                                                      <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest truncate">{key.replace('uc', 'UC')}</p>
                                                      <p className="text-[10px] font-black text-slate-800">{typeof val === 'number' ? val.toFixed(3) : val}</p>
@@ -609,33 +626,33 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                       <div className="flex justify-between items-end">
                                          <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Acoustic Guard (UC6)</span>
                                          <span className="text-xs font-black text-indigo-400">
-                                            { (data.history[0]?.meta_data?.uc6_audio * 100 || 0).toFixed(0) }% Anomaly
+                                            { pct(latestMeta.uc6_audio).toFixed(0) }% Anomaly
                                          </span>
                                       </div>
                                       <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                         <div className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.5)]" style={{ width: `${data.history[0]?.meta_data?.uc6_audio * 100 || 0}%` }}></div>
+                                         <div className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.5)]" style={{ width: `${pct(latestMeta.uc6_audio)}%` }}></div>
                                       </div>
                                    </div>
                                    <div className="space-y-2">
                                       <div className="flex justify-between items-end">
                                          <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Ocular Focus (GAM/UC4)</span>
                                          <span className="text-xs font-black text-emerald-400">
-                                            { (data.history[0]?.meta_data?.gam_gaze * 100 || 0).toFixed(0) }% Shift
+                                            { (100 - pct(latestMeta.gam_gaze ?? 1)).toFixed(0) }% Shift
                                          </span>
                                       </div>
                                       <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                         <div className="h-full bg-emerald-500" style={{ width: `${data.history[0]?.meta_data?.gam_gaze * 100 || 0}%` }}></div>
+                                         <div className="h-full bg-emerald-500" style={{ width: `${100 - pct(latestMeta.gam_gaze ?? 1)}%` }}></div>
                                       </div>
                                    </div>
                                    <div className="space-y-2">
                                       <div className="flex justify-between items-end">
                                          <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Presence Integrity (UC3)</span>
                                          <span className="text-xs font-black text-rose-400">
-                                            { (data.history[0]?.meta_data?.uc3_presence * 100 || 0).toFixed(0) }%
+                                            { pct(latestMeta.uc3_presence).toFixed(0) }%
                                          </span>
                                       </div>
                                       <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                         <div className="h-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]" style={{ width: `${data.history[0]?.meta_data?.uc3_presence * 100 || 0}%` }}></div>
+                                         <div className="h-full bg-emerald-500" style={{ width: `${pct(latestMeta.uc3_presence)}%` }}></div>
                                       </div>
                                    </div>
                                 </div>
@@ -644,13 +661,13 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                              <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col">
                                 <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between">
                                    Captured Evidence (Artifacts)
-                                   <span className="bg-slate-100 p-1 px-2 rounded-lg text-slate-600">{data.history.filter(h => h.frame_url).length}</span>
+                                   <span className="bg-slate-100 p-1 px-2 rounded-lg text-slate-600">{history.filter(h => h.frame_url).length}</span>
                                 </h3>
 
                                 <div className="bg-slate-100 rounded-2xl aspect-[4/3] flex flex-col items-center justify-center text-slate-400 overflow-hidden relative">
-                                   {data.history.find(h => h.frame_url) ? (
+                                   {evidence ? (
                                       <img 
-                                         src={data.history.find(h => h.frame_url).frame_url} 
+                                         src={evidence.frame_url} 
                                          alt="Violation Crop"
                                          className="w-full h-full object-cover"
                                       />
@@ -682,6 +699,12 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                 className="flex-1 py-4 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-800 transition-all shadow-lg active:scale-95"
              >
                 Impose Iron Curtain
+             </button>
+             <button 
+                onClick={() => sendCommand('RESUME')}
+                className="flex-1 py-4 bg-emerald-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-50 active:scale-95"
+             >
+                Lift Curtain (Resume)
              </button>
              <button 
                 onClick={() => sendCommand('TERMINATE')}

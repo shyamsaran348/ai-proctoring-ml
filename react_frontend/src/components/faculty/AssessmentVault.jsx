@@ -1,27 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  Play, 
-  Archive, 
-  MoreVertical, 
-  Search, 
-  Filter,
-  Users,
-  Clock,
-  Layers,
-  ChevronRight,
-  ShieldCheck
-} from 'lucide-react';
+import { Plus, Play, Archive, Search, Users, Clock, Layers, ShieldCheck } from 'lucide-react';
 import api from '../../services/api';
 import CreateExamModal from './CreateExamModal';
+import { useToast } from '../../context/ToastContext';
 
 export default function AssessmentVault({ onOpenDesigner }) {
   const [exams, setExams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const { toast } = useToast();
+
+  // Exams are closed rather than deleted: deletion would cascade to student sessions and grades.
+  const toggleExamStatus = async (exam) => {
+    const next = exam.status === 'active' ? 'completed' : 'active';
+    const verb = next === 'active' ? 'Reopen' : 'Close';
+    if (!window.confirm(`${verb} "${exam.title}"? ${next === 'completed' ? 'Students will no longer see it.' : 'Students will be able to start it again.'}`)) return;
+    try {
+      await api.patch(`/contests/${exam.id}/`, { status: next });
+      toast.success(`Exam ${next === 'active' ? 'reopened' : 'closed'}.`);
+      fetchExams();
+    } catch (err) {
+      toast.error(err.response?.data?.error || err.response?.data?.detail || 'Could not update the exam.');
+    }
+  };
 
   useEffect(() => {
     fetchExams();
@@ -35,20 +37,15 @@ export default function AssessmentVault({ onOpenDesigner }) {
       const res = await api.get('/contests/');
       setExams(res.data);
     } catch (err) {
-      console.error("Failed to fetch assessments.");
-      // Fallback for demo if endpoint not found
-      setExams([
-        { id: 1, title: 'Algorithm Speedrun #4', type: 'coding', participants: 42, status: 'active', date: '2026-04-02', proctoring: true },
-        { id: 2, title: 'System Design Midterm', type: 'hybrid', participants: 128, status: 'upcoming', date: '2026-04-15', proctoring: true },
-        { id: 3, title: 'Frontend Basics Quiz', type: 'mcq', participants: 0, status: 'draft', date: '2026-04-20', proctoring: false },
-      ]);
+      console.error("Failed to fetch assessments.", err);
+      setExams([]);
     } finally {
       setIsLoading(false);
     }
   };
 
   const filteredExams = exams.filter(e => 
-    e.title.toLowerCase().includes(search.toLowerCase())
+    (e.title || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -122,9 +119,6 @@ export default function AssessmentVault({ onOpenDesigner }) {
                   onChange={(e) => setSearch(e.target.value)}
                />
             </div>
-            <button className="p-3 bg-slate-50 text-slate-500 rounded-2xl hover:bg-slate-100 transition-colors">
-               <Filter size={20} />
-            </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
@@ -150,7 +144,7 @@ export default function AssessmentVault({ onOpenDesigner }) {
                              <h4 className="text-lg font-black text-slate-900 uppercase tracking-tight group-hover:text-indigo-600 transition-colors">{exam.title}</h4>
                              <div className="flex items-center gap-4 mt-1">
                                 <span className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
-                                   <Users size={12} /> {exam.participants?.length || exam.participants || 0} Participants
+                                   <Users size={12} /> {exam.participants_count ?? 0} Participants
                                 </span>
                                 <span className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
                                    <Clock size={12} /> {exam.duration_minutes} Minutes
@@ -172,11 +166,17 @@ export default function AssessmentVault({ onOpenDesigner }) {
                              Structure Designer
                           </button>
                           <div className="h-8 w-px bg-slate-100 mx-2" />
-                          <button className="p-2.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all">
-                             <Trash2 size={18} />
-                          </button>
-                          <button className="p-2.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all">
-                             <MoreVertical size={18} />
+                          <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border ${
+                             exam.status === 'active' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-slate-50 text-slate-400 border-slate-200'
+                          }`}>
+                             {exam.status}
+                          </span>
+                          <button
+                             onClick={() => toggleExamStatus(exam)}
+                             title={exam.status === 'active' ? 'Close exam' : 'Reopen exam'}
+                             className="p-2.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                          >
+                             {exam.status === 'active' ? <Archive size={18} /> : <Play size={18} />}
                           </button>
                        </div>
                     </div>

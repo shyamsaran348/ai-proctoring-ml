@@ -1,0 +1,56 @@
+13:09:50 [reproduction] trained 5/5 models
+13:09:50 wrote /Users/shyam/Desktop/ai-proctoring-ml/ml/uc5_risk_fusion/paper_results/reproduction.json
+13:09:50 [conference_6signal] training 85 GRU models on 4 workers
+13:14:32 [conference_6signal] trained 5/85 models
+13:17:59 [conference_6signal] trained 10/85 models
+13:20:33 [conference_6signal] trained 15/85 models
+13:23:16 [conference_6signal] trained 20/85 models
+13:25:50 [conference_6signal] trained 25/85 models
+13:30:10 [conference_6signal] trained 30/85 models
+13:33:10 [conference_6signal] trained 35/85 models
+13:35:33 [conference_6signal] trained 40/85 models
+13:38:12 [conference_6signal] trained 45/85 models
+13:40:40 [conference_6signal] trained 50/85 models
+13:44:52 [conference_6signal] trained 55/85 models
+13:47:35 [conference_6signal] trained 60/85 models
+13:50:00 [conference_6signal] trained 65/85 models
+13:52:47 [conference_6signal] trained 70/85 models
+13:55:15 [conference_6signal] trained 75/85 models
+13:56:10 [conference_6signal] trained 80/85 models
+13:57:38 [conference_6signal] trained 85/85 models
+13:57:38 [conference_6signal] individual signals
+13:57:41 [conference_6signal] leave-one-out ablation
+13:57:43 [conference_6signal] gaze ablation
+13:57:44 [conference_6signal] baselines
+13:58:06 [conference_6signal] calibration
+13:58:06 [conference_6signal] noise robustness
+13:58:08 [conference_6signal] sequence length
+13:58:08 wrote /Users/shyam/Desktop/ai-proctoring-ml/ml/uc5_risk_fusion/paper_results/conference.json
+13:58:08 [journal_7signal] training 95 GRU models on 4 workers
+14:02:33 [journal_7signal] trained 5/95 models
+14:04:52 [journal_7signal] trained 10/95 models
+14:08:18 [journal_7signal] trained 15/95 models
+14:10:47 [journal_7signal] trained 20/95 models
+14:13:19 [journal_7signal] trained 25/95 models
+14:15:40 [journal_7signal] trained 30/95 models
+14:19:35 [journal_7signal] trained 35/95 models
+14:21:40 [journal_7signal] trained 40/95 models
+14:25:14 [journal_7signal] trained 45/95 models
+14:27:49 [journal_7signal] trained 50/95 models
+14:30:10 [journal_7signal] trained 55/95 models
+14:32:59 [journal_7signal] trained 60/95 models
+14:36:58 [journal_7signal] trained 65/95 models
+14:39:14 [journal_7signal] trained 70/95 models
+14:43:12 [journal_7signal] trained 75/95 models
+14:45:59 [journal_7signal] trained 80/95 models
+14:48:08 [journal_7signal] trained 85/95 models
+14:48:49 [journal_7signal] trained 90/95 models
+14:50:31 [journal_7signal] trained 95/95 models
+14:50:32 [journal_7signal] individual signals
+14:50:35 [journal_7signal] leave-one-out ablation
+14:50:37 [journal_7signal] gaze ablation
+14:50:38 [journal_7signal] baselines
+14:51:03 [journal_7signal] calibration
+14:51:03 [journal_7signal] noise robustness
+14:51:05 [journal_7signal] sequence length
+14:51:05 wrote /Users/shyam/Desktop/ai-proctoring-ml/ml/uc5_risk_fusion/paper_results/journal.json

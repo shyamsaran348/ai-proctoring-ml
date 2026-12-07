@@ -1,8 +1,16 @@
 import React from 'react';
-import { Shield, Eye, User, Cpu, AlertCircle } from 'lucide-react';
+import { Eye, User, Cpu, AlertCircle } from 'lucide-react';
 
 export default function ExamAIBriefing({ riskData, connected }) {
   const { risk, violation, components } = riskData;
+
+  // Map backend telemetry (see MLProctoringAdapter.latest_status) to the two tiles.
+  const identitySim = Number(components?.uc1_identity_sim ?? 0);
+  const numFaces = components?.num_faces;
+  const identityOk = identitySim >= 0.5 && numFaces !== 0;
+  // GAM outputs an *attentiveness* probability (1 = attentive), so diversion = 1 - G.
+  const gazeDiversion = 1 - Number(components?.gam_gaze ?? 1);
+  const hasTelemetry = components && components.is_active !== undefined;
 
   const getStatusColor = (val) => {
     if (val > 0.7) return 'text-red-500 bg-red-50 border-red-100';
@@ -24,21 +32,21 @@ export default function ExamAIBriefing({ riskData, connected }) {
 
       <div className="grid grid-cols-2 gap-4">
         {/* Face Detection */}
-        <div className={`p-4 rounded-xl border transition-all ${getStatusColor(components?.face_score || 0)}`}>
+        <div className={`p-4 rounded-xl border transition-all ${getStatusColor(hasTelemetry ? 1 - identitySim : 0)}`}>
           <div className="flex items-center gap-3 mb-2">
             <User size={16} />
             <span className="text-[10px] font-black uppercase opacity-70">Identity Lock</span>
           </div>
-          <div className="text-xl font-black">{(components?.face_score || 0) > 0.5 ? 'DETECTED' : 'UNSTABLE'}</div>
+          <div className="text-xl font-black">{!hasTelemetry ? 'SYNCING' : identityOk ? 'DETECTED' : 'UNSTABLE'}</div>
         </div>
 
         {/* Gaze Analysis */}
-        <div className={`p-4 rounded-xl border transition-all ${getStatusColor(components?.gaze_score || 0)}`}>
+        <div className={`p-4 rounded-xl border transition-all ${getStatusColor(hasTelemetry ? gazeDiversion : 0)}`}>
           <div className="flex items-center gap-3 mb-2">
             <Eye size={16} />
             <span className="text-[10px] font-black uppercase opacity-70">Ocular Focus</span>
           </div>
-          <div className="text-xl font-black">{(components?.gaze_score || 0) < 0.3 ? 'CENTERED' : 'DIVERTED'}</div>
+          <div className="text-xl font-black">{!hasTelemetry ? 'SYNCING' : gazeDiversion <= 0.7 ? 'CENTERED' : 'DIVERTED'}</div>
         </div>
       </div>
 

@@ -25,6 +25,9 @@ export default function ExamDesigner({ contestId, onClose }) {
   const [isSaving, setIsSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadResult, setUploadResult] = useState(null); // { source, count, warning }
+  const [bankSearch, setBankSearch] = useState('');
+  const matchesSearch = (text) => (text || '').toLowerCase().includes(bankSearch.trim().toLowerCase());
   const { toast } = useToast();
 
   const handleFileUpload = async (e) => {
@@ -45,7 +48,12 @@ export default function ExamDesigner({ contestId, onClose }) {
       });
       if (res.data.success) {
         setUploadSuccess(true);
-        toast.success("Syllabus parsed and MCQs generated successfully.");
+        setUploadResult({ source: res.data.source, count: res.data.questions?.length || 0, warning: res.data.warning });
+        if (res.data.source === 'gemini') {
+          toast.success(`Gemini generated ${res.data.questions.length} questions from the document.`);
+        } else {
+          toast.warn(res.data.warning || 'Template questions added (not AI-generated).', 7000);
+        }
         await fetchStructure();
       } else {
         toast.error("Syllabus parsing failed: " + (res.data.error || "Unknown error"));
@@ -86,7 +94,7 @@ export default function ExamDesigner({ contestId, onClose }) {
       });
       
       setSelected({ problems: currProbs, mcqs: currMcqs });
-    } catch (err) {
+    } catch {
       console.error("Failed to fetch designer structure.");
     } finally {
       setIsLoading(false);
@@ -124,7 +132,7 @@ export default function ExamDesigner({ contestId, onClose }) {
       await api.post(`/contests/${contestId}/update_structure/`, payload);
       toast.success('Examination Node Restructured Successfully.');
       onClose();
-    } catch (err) {
+    } catch {
       toast.error('Restructuring command failed.');
     } finally {
       setIsSaving(false);
@@ -172,7 +180,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       <Database size={14} /> Global Resource Bank
                    </h3>
                    <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg">
-                      {available.problems.length + available.mcqs.length} Available
+                      {isLoading ? 'Loading…' : `${available.problems.length + available.mcqs.length} Available`}
                    </span>
                 </div>
 
@@ -184,7 +192,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       </div>
                       <div>
                          <h4 className="text-xs font-black text-slate-800 uppercase tracking-tight">AI MCQ Synthesizer</h4>
-                         <p className="text-[9px] font-semibold text-slate-400">Generate exam questions via Gemini AI</p>
+                         <p className="text-[9px] font-semibold text-slate-400">Gemini AI from a PDF/TXT (needs GEMINI_API_KEY; otherwise template questions)</p>
                       </div>
                    </div>
                    
@@ -204,10 +212,10 @@ export default function ExamDesigner({ contestId, onClose }) {
                             <CheckCircle size={18} />
                          </div>
                          <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">
-                            MCQs Synthesized!
+                            {uploadResult?.source === 'gemini' ? 'AI Questions Added' : 'Template Questions Added'}
                          </p>
                          <p className="text-[9px] font-medium text-slate-400 italic text-center px-4">
-                            5 advanced topics added directly to active sequencing sequence.
+                            {uploadResult?.count || 0} questions added to this exam{uploadResult?.source === 'gemini' ? ' from your document.' : ' (not AI-generated). Review them before publishing.'}
                          </p>
                          <button 
                             type="button" 
@@ -221,7 +229,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       <label className="group relative flex flex-col items-center justify-center py-6 px-4 bg-white/80 hover:bg-white rounded-2xl border-2 border-dashed border-slate-200 hover:border-indigo-400 cursor-pointer transition-all duration-300">
                          <input 
                             type="file" 
-                            accept=".pdf,.doc,.docx,.txt"
+                            accept=".pdf,.txt,.md"
                             onChange={handleFileUpload} 
                             className="hidden" 
                          />
@@ -232,7 +240,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                             Drop reference document here
                          </p>
                          <p className="text-[9px] font-semibold text-slate-400 mt-1">
-                            Accepts PDF, DOCX or TXT (Max 10MB)
+                            Accepts PDF or TXT
                          </p>
                       </label>
                    )}
@@ -243,13 +251,15 @@ export default function ExamDesigner({ contestId, onClose }) {
                    <input 
                       type="text" 
                       placeholder="Search question bank..."
+                      value={bankSearch}
+                      onChange={(e) => setBankSearch(e.target.value)}
                       className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-[11px] font-bold uppercase tracking-widest focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none"
                    />
                 </div>
 
                 <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-2">
                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mb-4">Coding Protocols</p>
-                   {available.problems.map(p => (
+                   {available.problems.filter(p => matchesSearch(p.title)).map(p => (
                       <div key={p.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md transition-all flex items-center justify-between">
                          <div>
                             <p className="text-xs font-black text-slate-800 uppercase tracking-tight">{p.title}</p>
@@ -262,7 +272,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                    ))}
 
                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mt-8 mb-4">MCQ Artifacts</p>
-                   {available.mcqs.map(m => (
+                   {available.mcqs.filter(m => matchesSearch(m.question_text)).map(m => (
                       <div key={m.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md transition-all flex items-center justify-between">
                          <div className="flex-1 pr-4">
                             <p className="text-xs font-black text-slate-800 uppercase tracking-tight line-clamp-2">{m.question_text}</p>

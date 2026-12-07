@@ -7,6 +7,15 @@ import { Play, CheckCircle, XCircle, Code2, AlertTriangle, Send } from 'lucide-r
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
+const safeJsonParse = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
+
 export default function CodeEditor({ sessionId, problemId }) {
   // Store code draft for each problem to prevent data loss on tab switch
   const [codeDrafts, setCodeDrafts] = useState({});
@@ -31,12 +40,16 @@ export default function CodeEditor({ sessionId, problemId }) {
       });
   }, [problemId]);
 
+  // Drafts are kept per problem *and* language, so switching language loads that
+  // language's starter code instead of keeping code written for another language.
+  const draftKey = problemId ? `${problemId}:${language}` : null;
+
   // Load starter code or draft code when active problem or language changes
   useEffect(() => {
     if (!problemId) return;
 
-    if (codeDrafts[problemId]) {
-      setCode(codeDrafts[problemId]);
+    if (codeDrafts[draftKey] !== undefined) {
+      setCode(codeDrafts[draftKey]);
     } else if (problemDetails && problemDetails.language_specific_code && problemDetails.language_specific_code[language]) {
       setCode(problemDetails.language_specific_code[language]);
     } else {
@@ -49,6 +62,8 @@ export default function CodeEditor({ sessionId, problemId }) {
       }[language] || `// Write your solution here\n`;
       setCode(defaultStarter);
     }
+    // codeDrafts intentionally omitted: re-running on every keystroke would fight the editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [problemId, language, problemDetails]);
 
   const handleRunCode = async () => {
@@ -58,9 +73,20 @@ export default function CodeEditor({ sessionId, problemId }) {
     setTestResults(null);
 
     try {
+      // Run against the problem's visible test cases (hidden ones are only used on Submit).
+      const visibleTests = (problemDetails?.test_cases || [])
+        .filter(tc => !tc.is_hidden)
+        .map(tc => ({ name: tc.name, input_data: tc.input_data, expected_output: tc.expected_output }));
+
+      if (visibleTests.length === 0) {
+        setStdout("This problem has no public test cases to run. Use 'Submit Solution' to grade against the full test suite.");
+        return;
+      }
+
       const res = await api.post(`/execute/`, {
         code,
-        language
+        language,
+        test_cases: visibleTests
       });
       
       const { results } = res.data;
@@ -94,15 +120,15 @@ export default function CodeEditor({ sessionId, problemId }) {
       if (test_results) {
         setTestResults(test_results.map(tr => ({
           name: tr.test_case_name,
-          input: JSON.parse(tr.input_data || '""'),
-          expected: JSON.parse(tr.expected_output || '""'),
-          actual: JSON.parse(tr.actual_output || '""'),
+          input: safeJsonParse(tr.input_data),
+          expected: safeJsonParse(tr.expected_output),
+          actual: safeJsonParse(tr.actual_output),
           passed: tr.is_passed,
           error: tr.error_message
         })));
       }
       
-      toast.success(`Solution Submitted! Verdict: ${submitStatus.toUpperCase()} (${score}/${max_score} pts)`);
+      toast.success(`Solution Submitted! Verdict: ${String(submitStatus || 'unknown').toUpperCase()} (${score}/${max_score} pts)`);
     } catch (err) {
       toast.error("Failed to submit solution: " + (err.response?.data?.error || "Unknown error"));
     } finally {
@@ -161,10 +187,10 @@ export default function CodeEditor({ sessionId, problemId }) {
              extensions={extensions}
              onChange={(val) => {
                setCode(val);
-               if (problemId) {
+               if (draftKey) {
                  setCodeDrafts(prev => ({
                    ...prev,
-                   [problemId]: val
+                   [draftKey]: val
                  }));
                }
              }}

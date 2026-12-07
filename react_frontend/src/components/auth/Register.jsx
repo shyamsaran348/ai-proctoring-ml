@@ -11,7 +11,8 @@ export default function Register() {
     confirmPassword: '',
     firstName: '',
     lastName: '',
-    aadharNumber: ''
+    aadharNumber: '',
+    inviteCode: ''
   });
   const [isFaculty, setIsFaculty] = useState(false);
   const [photo, setPhoto] = useState(null);
@@ -73,6 +74,8 @@ export default function Register() {
     if (!isFaculty) {
       data.append('aadhar_number', formData.aadharNumber);
       data.append('photo', photo);
+    } else {
+      data.append('invite_code', formData.inviteCode);
     }
 
     const res = await register(data, isFaculty);
@@ -184,6 +187,22 @@ export default function Register() {
                 onChange={handleChange}
               />
             </div>
+
+            {isFaculty && (
+              <div>
+                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Faculty Invite Code</label>
+                <input
+                  type="password"
+                  name="inviteCode"
+                  required
+                  autoComplete="off"
+                  className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
+                  placeholder="Provided by your administrator"
+                  value={formData.inviteCode}
+                  onChange={handleChange}
+                />
+              </div>
+            )}
 
             {!isFaculty && (
               <div>

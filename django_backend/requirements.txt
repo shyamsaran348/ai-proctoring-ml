@@ -1,13 +1,31 @@
-Django==4.2.7
-djangorestframework==3.14.0
-django-cors-headers==4.3.1
-python-dotenv==1.0.0
-mongoengine==0.27.0
-pymongo==4.6.1 
-Pillow==10.4.0
-torch
-torchvision
-numpy
-opencv-python
-pyyaml
-# deepface removed to avoid TF hang. Using UC1 Engine (Torch) instead.
+# Pinned to the versions verified together on 2026-12-03 (Python 3.12, macOS arm64).
+
+# --- Web backend ---
+Django==6.0.3
+djangorestframework==3.17.1
+django-cors-headers==4.9.0
+python-dotenv==1.2.2
+mongoengine==0.29.3
+pymongo==4.16.0
+Pillow==12.1.1
+requests==2.34.2
+
+# --- ML inference ---
+torch==2.11.0
+torchvision==0.26.0
+PyYAML==6.0.3
+scikit-learn==1.9.0
+# MediaPipe 0.10.21 is the last release that ships the legacy `mp.solutions` FaceMesh API
+# used by ml/engines/gaze_feature_extractor.py (0.10.30+ removed it). It requires numpy<2
+# and protobuf<5, and depends on opencv-contrib-python -- do NOT also install
+# opencv-python / opencv-python-headless (they overwrite the same `cv2` module).
+mediapipe==0.10.21
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
+protobuf==4.25.9
+
+# --- Essay grader (Gemini) -- pinned to releases compatible with protobuf 4.x ---
+google-generativeai==0.8.6
+google-api-core==2.24.2
+grpcio-status==1.62.3
+pypdf==6.14.2

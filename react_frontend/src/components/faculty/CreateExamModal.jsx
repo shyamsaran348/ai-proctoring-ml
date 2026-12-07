@@ -46,17 +46,12 @@ export default function CreateExamModal({ onClose, onCreated }) {
       // If endpoint fails, we fall back to manual input or standard users
       try {
         const userRes = await api.get('/users/');
-        // Filter out staff if possible, or just include all non-staff
         setStudents(userRes.data.filter(u => !u.is_staff));
-      } catch (err) {
-        // Fallback demo users if no users endpoint
-        setStudents([
-          { id: 1, username: 'student_shyam', email: 'shyam@example.com' },
-          { id: 2, username: 'student_test', email: 'test@example.com' },
-          { id: 3, username: 'candidate_alpha', email: 'alpha@example.com' },
-        ]);
+      } catch {
+        setStudents([]);
+        toast.warn("Could not load the student roster; enrollment list is empty.");
       }
-    } catch (err) {
+    } catch {
       setError("Failed to load global resources.");
     } finally {
       setIsLoading(false);
@@ -86,6 +81,9 @@ export default function CreateExamModal({ onClose, onCreated }) {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!title) return setError("Title is required.");
+    if (visibility !== 'public' && selectedStudentIds.length === 0) {
+      return setError("Private / invite-only exams need at least one enrolled candidate, otherwise no student can open them.");
+    }
     if (contestType !== 'mcq') {
        if (selectedProblemIds.length < 1) return setError("Select at least 1 coding question (Maximum 3) to deploy standard compilers.");
        if (selectedProblemIds.length > 3) return setError("Select at maximum 3 coding questions.");
@@ -128,7 +126,8 @@ export default function CreateExamModal({ onClose, onCreated }) {
       onCreated();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.error || "Deployment failed.");
+      const data = err.response?.data;
+      setError(data?.error || data?.detail || (data && typeof data === 'object' ? JSON.stringify(data) : null) || "Deployment failed.");
     } finally {
       setIsSaving(false);
     }

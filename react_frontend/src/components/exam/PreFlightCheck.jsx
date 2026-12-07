@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
   Wifi, 
@@ -21,6 +21,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     fullscreen: { status: 'idle' }
   });
   const [error, setError] = useState(null);
+  const [agreed, setAgreed] = useState(false);
 
   // Step 0: Network Check
   useEffect(() => {
@@ -35,14 +36,15 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     setChecks(prev => ({ ...prev, network: { ...prev.network, status: 'loading' } }));
     const startTime = Date.now();
     try {
-      // Small ping to check latency
-      await fetch('/api/health-check/', { method: 'HEAD' });
+      // Small ping to check latency (fetch only rejects on network failure, so check status too)
+      const res = await fetch('/api/health-check/', { method: 'GET', credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error(`Health check failed with status ${res.status}`);
       const latency = Date.now() - startTime;
       setChecks(prev => ({ 
         ...prev, 
         network: { status: 'success', latency } 
       }));
-    } catch (err) {
+    } catch {
       setChecks(prev => ({ ...prev, network: { ...prev.network, status: 'error' } }));
     }
   };
@@ -57,8 +59,9 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
       screen: { status: 'loading' }
     }));
     
-    // Check multiple displays (Window Management isExtended heuristic)
-    const hasMultipleDisplays = window.screen && (window.screen.isExtended === true || window.screen.width > 2560);
+    // Multiple displays: `screen.isExtended` (Window Management API, Chromium) is the only
+    // reliable signal. A width threshold would wrongly reject single 4K / ultrawide monitors.
+    const hasMultipleDisplays = window.screen?.isExtended === true;
     if (hasMultipleDisplays) {
       setChecks(prev => ({ 
         ...prev, 
@@ -79,7 +82,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
         mic: { status: 'success' },
         screen: { status: 'success' }
       }));
-    } catch (err) {
+    } catch {
       setChecks(prev => ({ 
         ...prev, 
         camera: { status: 'error' },
@@ -88,14 +91,6 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
       }));
       setError("Hardware access denied. Please enable camera and microphone permissions.");
     }
-  };
-
-  const nextStep = () => {
-    if (currentStep === 0 && checks.network.status === 'success') setCurrentStep(1);
-    if (currentStep === 1) runHardwareCheck().then(() => {
-        if (checks.camera.status === 'success' && checks.screen.status === 'success') setCurrentStep(2);
-    });
-    if (currentStep === 2) setCurrentStep(3);
   };
 
   if (currentStep === 3) {
@@ -155,7 +150,14 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                 </div>
               </div>
 
-              <button 
+              {checks.network.status === 'error' && (
+                <div className="mb-4 p-4 bg-red-50 text-red-700 border border-red-100 rounded-xl flex items-center justify-between gap-3 text-sm font-bold">
+                  <span className="flex items-center gap-2"><AlertCircle size={18} /> Cannot reach the proctoring server.</span>
+                  <button onClick={runNetworkCheck} className="px-3 py-1.5 bg-white border border-red-200 rounded-lg text-xs uppercase tracking-wider hover:bg-red-100">Retry</button>
+                </div>
+              )}
+
+              <button
                 onClick={() => setCurrentStep(1)}
                 disabled={checks.network.status !== 'success'}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all disabled:opacity-50 mt-auto shadow-lg shadow-indigo-100"
@@ -209,8 +211,8 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                 </button>
                 <button 
                   onClick={() => setCurrentStep(2)}
-                  disabled={checks.camera.status !== 'success'}
-                  className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg"
+                  disabled={checks.camera.status !== 'success' || checks.screen.status !== 'success'}
+                  className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Initialize Rules <ChevronRight size={20} />
                 </button>
@@ -239,7 +241,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
               </div>
 
               <div className="flex items-start gap-3 mb-8 bg-slate-50 p-4 rounded-xl">
-                <input type="checkbox" id="agree" className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+                <input type="checkbox" id="agree" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
                 <label htmlFor="agree" className="text-xs font-bold text-slate-600 leading-tight cursor-pointer">
                   I understand that my biometric hash will be processed to maintain academic integrity and I agree to the protocol.
                 </label>
@@ -247,7 +249,8 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
 
               <button 
                 onClick={() => setCurrentStep(3)}
-                className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg mt-auto"
+                disabled={!agreed}
+                className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg mt-auto disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Begin Biometric Match <ChevronRight size={20} />
               </button>

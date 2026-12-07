@@ -43,3 +43,9 @@ pip-wheel-metadata/
 *.pt
 ml/models/*.pth
 ml/models/*.pt
+
+# Local backups (DB snapshots, retired model copies)
+backups/
+
+# Generated fusion datasets (rebuilt byte-identically by generate_multisignal_dataset.py)
+ml/uc5_risk_fusion/datasets/multisignal_*.npz

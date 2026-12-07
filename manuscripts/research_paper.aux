@@ -10,50 +10,43 @@
 \citation{Doughty2022,Ghizlane2019}
 \citation{Schroff2015}
 \citation{Deng2019}
-\citation{Liu2018,Nigam2020}
-\citation{Dewan2019}
+\citation{Liu2018,Nigam2020,Dewan2019}
 \citation{He2016}
 \@writefile{toc}{\contentsline {section}{\numberline {II}Related Work}{2}{section.2}\protected@file@percent }
 \newlabel{sec:related}{{II}{2}{Related Work}{section.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Biometric and Hardware-Based Proctoring}{2}{subsection.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-B}}Static Frame-Level Computer Vision}{2}{subsection.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Temporal and Sequential Anomaly Detection}{2}{subsection.2.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {III}Methodology}{2}{section.3}\protected@file@percent }
 \newlabel{sec:methodology}{{III}{2}{Methodology}{section.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces System architecture of the proposed 6-signal Temporal Behavioral Inference Engine (TBIE) for visual online proctoring.}}{2}{figure.1}\protected@file@percent }
+\newlabel{fig:arch}{{1}{2}{System architecture of the proposed 6-signal Temporal Behavioral Inference Engine (TBIE) for visual online proctoring}{figure.1}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}Enrollment and Identity Anchoring}{2}{subsection.3.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Per-Frame Signal Extraction}{2}{subsection.3.2}\protected@file@percent }
 \citation{Cho2014}
 \citation{Guo2017}
 \citation{Paszke2019}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Probabilistic Risk Fusion}{3}{subsection.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Temporal evidence accumulation mechanism. Stage 1: Frame-level noisy component inputs ($S_t, U_t, G_t$), where individual signals are noisy and weak. Stage 2: Fused session-level risk trajectory $\rho _t$ and dynamic uncertainty $\sigma _t$ output by the RFE (GRU), showing noise suppression and evidence buildup.}}{3}{figure.1}\protected@file@percent }
-\newlabel{fig:evidence_accum}{{1}{3}{Temporal evidence accumulation mechanism. Stage 1: Frame-level noisy component inputs ($S_t, U_t, G_t$), where individual signals are noisy and weak. Stage 2: Fused session-level risk trajectory $\rho _t$ and dynamic uncertainty $\sigma _t$ output by the RFE (GRU), showing noise suppression and evidence buildup}{figure.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Individual Component Performance}}{3}{table.1}\protected@file@percent }
-\newlabel{tab:components}{{I}{3}{Individual Component Performance}{table.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces System Component Summary}}{3}{table.2}\protected@file@percent }
-\newlabel{tab:summary}{{II}{3}{System Component Summary}{table.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Temporal evidence accumulation (schematic) showing individual noisy signals (Stage 1) and the fused recurrent risk trajectory $\rho _t$ (Stage 2). Curves and the shaded confidence band are illustrative, not model output.}}{3}{figure.2}\protected@file@percent }
+\newlabel{fig:evidence_accum}{{2}{3}{Temporal evidence accumulation (schematic) showing individual noisy signals (Stage 1) and the fused recurrent risk trajectory $\rho _t$ (Stage 2). Curves and the shaded confidence band are illustrative, not model output}{figure.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces System Components. ROC-AUC of each component's signal for session classification on the 6-signal test set: per frame, and after a single-signal GRU over the session (mean of 5 seeds).}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:components}{{I}{3}{System Components. ROC-AUC of each component's signal for session classification on the 6-signal test set: per frame, and after a single-signal GRU over the session (mean of 5 seeds)}{table.1}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{3}{section.4}\protected@file@percent }
 \newlabel{sec:setup}{{IV}{3}{Experimental Setup}{section.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Procedural Session Generation}{4}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Procedural Session Generation}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Measured Per-Frame Signal Distributions, Mean (s.d.)}}{4}{table.2}\protected@file@percent }
+\newlabel{tab:dataset_specs}{{II}{4}{Measured Per-Frame Signal Distributions, Mean (s.d.)}{table.2}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Behavioral Anomaly Classes}{4}{subsection.4.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {V}Results}{4}{section.5}\protected@file@percent }
 \newlabel{sec:results}{{V}{4}{Results}{section.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Generative Signal Distributions and Session Specifications}}{4}{table.3}\protected@file@percent }
-\newlabel{tab:dataset_specs}{{III}{4}{Generative Signal Distributions and Session Specifications}{table.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Signal Ablation Results (Full 6-Signal System)}}{4}{table.4}\protected@file@percent }
-\newlabel{tab:ablation}{{IV}{4}{Signal Ablation Results (Full 6-Signal System)}{table.4}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Signal Ablation Analysis}{4}{subsection.5.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Comparison Against Baselines}{4}{subsection.5.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Empirical performance evaluation. (a) ROC-AUC and Brier Score baseline comparisons of the Gated Recurrent Unit against other architectures. (b) Inferred risk trajectories ($\rho _t$) over time for Genuine, Abrupt, and Sophisticated Drift behavioral classes.}}{5}{figure.2}\protected@file@percent }
-\newlabel{fig:perf_results}{{2}{5}{Empirical performance evaluation. (a) ROC-AUC and Brier Score baseline comparisons of the Gated Recurrent Unit against other architectures. (b) Inferred risk trajectories ($\rho _t$) over time for Genuine, Abrupt, and Sophisticated Drift behavioral classes}{figure.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces (a)~Session-level ROC-AUC of the baselines and of the GRU and MLP under both training recipes (mean over 5 seeds). (b)~Mean inferred risk trajectories $\rho _t$ of the seed-42 GRU (standard recipe) for each class of the test set.}}{5}{figure.3}\protected@file@percent }
+\newlabel{fig:perf_results}{{3}{5}{(a)~Session-level ROC-AUC of the baselines and of the GRU and MLP under both training recipes (mean over 5 seeds). (b)~Mean inferred risk trajectories $\rho _t$ of the seed-42 GRU (standard recipe) for each class of the test set}{figure.3}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Probability Calibration and Stability}{5}{subsection.5.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Computational and Latency Profiles}{5}{subsection.5.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Decoupling of head pose and gaze dynamics. Coupled behavior maintains strong yaw correlation, while anomalies (phone usage, secondary screen glancing) create distinct distribution shifts captured by HGDM.}}{5}{figure.3}\protected@file@percent }
-\newlabel{fig:pose_gaze_decoupling}{{3}{5}{Decoupling of head pose and gaze dynamics. Coupled behavior maintains strong yaw correlation, while anomalies (phone usage, secondary screen glancing) create distinct distribution shifts captured by HGDM}{figure.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {VI}Temporal Interpretability}{5}{section.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {VII}Discussion}{5}{section.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-A}}Why Weak Individual Signals Are a Feature}{5}{subsection.7.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-B}}Role of the Head-Gaze Dynamics Model}{5}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Temporal Interpretability}{5}{subsection.5.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Head pose and gaze decoupling dynamics. Normal behavior exhibits strong correlation, whereas visual anomalies create measurable distribution shifts.}}{5}{figure.4}\protected@file@percent }
+\newlabel{fig:pose_gaze_decoupling}{{4}{5}{Head pose and gaze decoupling dynamics. Normal behavior exhibits strong correlation, whereas visual anomalies create measurable distribution shifts}{figure.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Discussion}{5}{section.6}\protected@file@percent }
+\newlabel{sec:discussion}{{VI}{5}{Discussion}{section.6}{}}
 \citation{Buolamwini2018}
 \bibcite{Traore2011}{1}
 \bibcite{Atoum2017}{2}
@@ -70,13 +63,11 @@
 \bibcite{Guo2017}{13}
 \bibcite{Paszke2019}{14}
 \bibcite{Buolamwini2018}{15}
-\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Comparative Classification and Calibration Metrics Across Models}}{6}{table.5}\protected@file@percent }
-\newlabel{tab:comparative_results}{{V}{6}{Comparative Classification and Calibration Metrics Across Models}{table.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces System Complexity Breakdown (CPU)}}{6}{table.6}\protected@file@percent }
-\newlabel{tab:complexity}{{VI}{6}{System Complexity Breakdown (CPU)}{table.6}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-C}}Uncertainty-Aware False Positive Mitigation}{6}{subsection.7.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-D}}Why LDD Ablation Causes the Largest Drop}{6}{subsection.7.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {VIII}Ethics and Limitations}{6}{section.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {IX}Conclusion}{6}{section.9}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Comparative Classification and Calibration Metrics on the 6-Signal Test Set. Learned models: mean over 5 seeds (ROC-AUC $\pm $ s.d.); reliability and resolution from the seed-42 model.}}{6}{table.3}\protected@file@percent }
+\newlabel{tab:comparative_results}{{III}{6}{Comparative Classification and Calibration Metrics on the 6-Signal Test Set. Learned models: mean over 5 seeds (ROC-AUC $\pm $ s.d.); reliability and resolution from the seed-42 model}{table.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces System Complexity Breakdown (CPU, one thread). Latency is the median of five interleaved rounds of 200 forward passes.}}{6}{table.4}\protected@file@percent }
+\newlabel{tab:complexity}{{IV}{6}{System Complexity Breakdown (CPU, one thread). Latency is the median of five interleaved rounds of 200 forward passes}{table.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Ethics and Limitations}{6}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VIII}Conclusion}{6}{section.8}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{References}{6}{section*.1}\protected@file@percent }
 \gdef \@abspage@last{6}

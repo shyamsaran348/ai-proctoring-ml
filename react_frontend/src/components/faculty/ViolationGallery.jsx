@@ -11,7 +11,7 @@ export default function ViolationGallery({ onDeepDive }) {
       try {
          const res = await api.get('/proctoring_records/');
          setRecords(res.data);
-      } catch (err) {
+      } catch {
          console.error("Failed fetching violations.");
       } finally {
          setLoading(false);
@@ -29,7 +29,8 @@ export default function ViolationGallery({ onDeepDive }) {
      );
   }
 
-  const BASE_URL = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace('/api/', '') : 'http://localhost:8000';
+  // Media is served under /media (proxied by Vite in dev, same-origin in prod).
+  const BASE_URL = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '') : '';
 
   return (
     <div className="bg-white flex flex-col h-full overflow-hidden">
