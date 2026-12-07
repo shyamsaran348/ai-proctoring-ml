@@ -33,11 +33,15 @@ urlpatterns = [
         'document_root': os.path.join(settings.BASE_DIR.parent, 'react_frontend', 'dist', 'assets')
     }),
     
-    # Serve React SPA index for all other frontend pages
-    re_path(r'^.*$', TemplateView.as_view(template_name='index.html'), name='react_index'),
 ]
 
 # Serve static and media files in development
 if settings.DEBUG:
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) 
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# The SPA catch-all must come last: Django matches patterns in order, so anything
+# appended after it (such as the media route above) would never be reached.
+urlpatterns += [
+    re_path(r'^.*$', TemplateView.as_view(template_name='index.html'), name='react_index'),
+]
