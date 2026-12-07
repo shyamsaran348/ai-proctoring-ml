@@ -267,26 +267,26 @@ Figure~\ref{fig:perf_results}(b) shows the mean risk trajectories by class. Genu
 \end{figure}
 
 \subsection{Computational and Latency Profiles}
-Table~\ref{tab:complexity} provides a resource and latency breakdown of each component on a standard CPU. The overall pipeline requires $82.66$\,ms per frame, which is dominated by the Stage 1 ResNet-50 face embedder (IDE) at $47.75$\,ms. While this exceeds the $33.3$\,ms real-time budget (30\,FPS) for a single CPU thread, the LSTM and GRU fusion components are extremely lightweight, collectively requiring only $34.91$\,ms. This latency profile demonstrates that by utilizing a lightweight backbone (e.g., MobileNetV3) or local GPU acceleration, the temporal behavioral inference framework is highly feasible for real-time, client-side deployment.
+Table~\ref{tab:complexity} gives the parameters, checkpoint size and median per-frame latency of each component, measured on the input window it receives in deployment (batch 1, Apple M1 CPU, one thread). The pipeline requires $88.18$\,ms per frame, dominated by the Stage 1 ResNet-50 face embedder (IDE) at $55.87$\,ms. The whole pipeline exceeds the $33.3$\,ms real-time budget (30\,FPS) on a single CPU thread, but the temporal experts and the GRU fusion engine together require only $32.31$\,ms. This latency profile demonstrates that by utilizing a lightweight backbone (e.g., MobileNetV3) or local GPU acceleration, the temporal behavioral inference framework is highly feasible for real-time, client-side deployment.
 
 \begin{table}[!t]
-\caption{System Complexity Breakdown (CPU)}
+\caption{System Complexity Breakdown (CPU, one thread). Latency is the median of five interleaved rounds of 200 forward passes.}
 \label{tab:complexity}
 \centering
 \resizebox{\columnwidth}{!}{
-\begin{tabular}{lccc}
+\begin{tabular}{lcccc}
 \toprule
-\textbf{Component} & \textbf{Trainable Params} & \textbf{Checkpoint Size} & \textbf{Mean Latency} \\
+\textbf{Component} & \textbf{Window} & \textbf{Trainable Params} & \textbf{Checkpoint Size} & \textbf{Median Latency} \\
 \midrule
-IDE (ResNet-50 Embedder) & 24.03M & 91.99\,MB & 47.75\,ms \\
-IIM (Temporal LSTM) & 50.5K & 0.20\,MB & 2.91\,ms \\
-PAM (Bi-LSTM Presence) & 136.3K & 0.14\,MB & 6.13\,ms \\
-LDD (Bi-LSTM Drift) & 791.8K & 3.03\,MB & 16.45\,ms \\
-GAM (Bi-LSTM Gaze) & 58.2K & 0.24\,MB & 3.12\,ms \\
-HGDM (Bi-LSTM Dynamics) & 62.1K & 0.25\,MB & 3.25\,ms \\
-RFE (Gated Recurrent Unit) & 4.2K & 0.03\,MB & 3.05\,ms \\
+IDE (ResNet-50 Embedder) & 1 image & 24.03M & 91.99\,MB & 55.87\,ms \\
+IIM (Temporal LSTM) & 60 & 50.5K & 0.20\,MB & 1.78\,ms \\
+PAM (Bi-LSTM Presence) & 60 & 37.0K & 0.14\,MB & 1.82\,ms \\
+LDD (Bi-LSTM Drift) & 120 & 791.8K & 3.03\,MB & 10.53\,ms \\
+GAM (Bi-LSTM Gaze) & 120 & 136.3K & 0.53\,MB & 7.16\,ms \\
+HGDM (Bi-LSTM Dynamics) & 120 & 136.8K & 0.53\,MB & 7.13\,ms \\
+RFE (Gated Recurrent Unit) & 300 & 3.9K & 0.02\,MB & 3.88\,ms \\
 \midrule
-\textbf{Total Pipeline} & \textbf{25.13M} & \textbf{95.88\,MB} & \textbf{82.66\,ms} \\
+\textbf{Total Pipeline} & & \textbf{25.19M} & \textbf{96.42\,MB} & \textbf{88.18\,ms} \\
 \bottomrule
 \end{tabular}
 }

@@ -100,6 +100,43 @@ The author chose option 1 and also asked for a robustness check (option 3: "do b
   - acoustic anomalies are the weakest class.
 
 **Still unsourced (not changed, flagged to the author):**
-- The latency and parameter tables (85.08 ms / 82.66 ms totals), since `complexity_results.txt` covers UC1–UC5 only.
 - The expert training hyper-parameters (triplet margin, BiLSTM sizes, GPU hardware).
 - The "Recorded Video Dataset" for PAM: no trace in the repo, so it was removed from the fusion-data description.
+
+## F. Complexity tables re-measured (2026-12-07)
+
+The tables are now produced by `ml/benchmark_latency.py`, with its output in `ml/uc5_risk_fusion/paper_results/latency.json`.
+
+**How the timings were measured**
+- Each model loads its deployed checkpoint.
+- It runs on exactly the input window the live engine feeds it every frame. The windows are listed in the script header, and the RFE window is its full 300-frame buffer.
+- The timed region is the forward pass alone: batch 1, under `no_grad`.
+- Each component was timed for 200 calls in each of 5 interleaved rounds. The table reports the median of the 5 round medians.
+- Hardware and software: Apple M1, one thread, PyTorch 2.2.2.
+- The paper numbers use the single-thread figures, which varied little across rounds. For example, the face embedder (IDE) ranged from 55.6 to 60.6 ms.
+- Other processes were busy while it ran (load average 7.8 at the start). The 8-thread figures in the JSON are stored but not cited in either paper, because contention with those processes may have distorted them.
+
+**What changed in the papers**
+
+| | Old | New |
+|---|---|---|
+| Total latency, journal | 85.08 ms | 90.05 ms |
+| Total latency, conference | 82.66 ms | 88.18 ms |
+| IDE latency | 47.75 ms | 55.87 ms |
+| PAM params | 136.3K | 37.0K |
+| GAM params | 58.2K | 136.3K |
+| HGDM params | 62.1K | 136.8K |
+| AAM params | 5.8K | 4.5K |
+| RFE params | 3.7K / 4.2K | 4.0K (7-signal) / 3.9K (6-signal) |
+| GAM and HGDM size | 0.24–0.25 MB | 0.53 MB |
+| Total size, journal / conference | 95.9 / 95.88 MB | 96.4 / 96.42 MB |
+| Total params, both papers | 25.14M / 25.13M | 25.19M |
+
+**Prose updates**
+- The IDE share of latency is now 62.0% in the journal (was 57.8%).
+- The IDE share of parameters is now 95.4% (was 95.6%).
+- The conference paper's non-IDE latency is now 32.31 ms (was 34.91 ms).
+
+**Caveats noted in the tables**
+- No trained AAM checkpoint exists (`uc6_audio.pth`). AAM is timed with initialised weights, and its size is the fp32 weight size; the journal table has a footnote saying this.
+- The conference 6-signal RFE has no saved checkpoint, so its size is likewise the fp32 weight size.

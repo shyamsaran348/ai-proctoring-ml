@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.4.3)  5 DEC 2026 20:29
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.4.3)  7 DEC 2026 10:45
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -818,44 +818,45 @@ File: figures/pose_gaze_scatter.jpg Graphic file (type jpg)
 Package pdftex.def Info: figures/pose_gaze_scatter.jpg  used on input line 806.
 
 (pdftex.def)             Requested size: 252.0pt x 188.99756pt.
-<figures/temporal_attribution.jpg, id=542, 1505.625pt x 1204.5pt>
-File: figures/temporal_attribution.jpg Graphic file (type jpg)
-<use figures/temporal_attribution.jpg>
-Package pdftex.def Info: figures/temporal_attribution.jpg  used on input line 8
-56.
-(pdftex.def)             Requested size: 252.0pt x 201.60107pt.
  [12
 pdfTeX warning (ext4): destination with the same identifier (name{figure.11}) h
 as been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.859 \end{figure}
-                  
+l.855 
+      
 pdfTeX warning (ext4): destination with the same identifier (name{table.14}) ha
 s been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.859 \end{figure}
-                   <./figures/pose_gaze_scatter.jpg>] [13
+l.855 
+       <./figures/pose_gaze_scatter.jpg>]
+<figures/temporal_attribution.jpg, id=552, 1505.625pt x 1204.5pt>
+File: figures/temporal_attribution.jpg Graphic file (type jpg)
+<use figures/temporal_attribution.jpg>
+Package pdftex.def Info: figures/temporal_attribution.jpg  used on input line 8
+57.
+(pdftex.def)             Requested size: 252.0pt x 201.60107pt.
+ [13
 pdfTeX warning (ext4): destination with the same identifier (name{figure.12}) h
 as been already used, duplicate ignored
 <argument> ...shipout:D \box_use:N \l_shipout_box 
                                                   \__shipout_drop_firstpage_...
-l.908 
+l.909 
        <./figures/temporal_attribution.jpg>]
-Underfull \hbox (badness 10000) in paragraph at lines 993--994
+Underfull \hbox (badness 10000) in paragraph at lines 994--995
 []\OT1/ptm/m/n/8 A. Paszke \OT1/ptm/m/it/8 et al.\OT1/ptm/m/n/8 , ``Py-Torch: A
 n im-per-a-tive style, high-
  []
 
 
-Underfull \hbox (badness 7576) in paragraph at lines 993--994
+Underfull \hbox (badness 7576) in paragraph at lines 994--995
 \OT1/ptm/m/n/8 performance deep learn-ing li-brary,'' in \OT1/ptm/m/it/8 Proc. 
 NeurIPS\OT1/ptm/m/n/8 , 2019,
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 993--994
+Underfull \hbox (badness 10000) in paragraph at lines 994--995
 \OT1/ptm/m/n/8 pp. 8026--8037. []$https : / / proceedings . neurips . cc / pape
 r / 2019 / hash /
  []
@@ -871,7 +872,7 @@ Package rerunfilecheck Info: File `journal_paper.out' has not changed.
 Here is how much of TeX's memory you used:
  12359 strings out of 467525
  192773 string characters out of 5418983
- 636642 words of memory out of 5000000
+ 636836 words of memory out of 5000000
  40882 multiletter control sequences out of 15000+600000
  677771 words of font info for 143 fonts, out of 8000000 for 9000
  1144 hyphenation exceptions out of 8191
@@ -893,20 +894,21 @@ cal/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local
 /texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/te
 xlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/local/texli
 ve/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texliv
-e/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/local/texlive/
-2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/20
-26/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2026
-/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2026/t
-exmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb></usr/local/texlive/20
-26/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb></usr/local/texlive/2026/texmf
--dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2026/texmf-dist/font
-s/type1/urw/times/utmbi8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/u
-rw/times/utmr8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw/times/u
-tmri8a.pfb>
-Output written on journal_paper.pdf (15 pages, 2182951 bytes).
+e/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy5.pfb></usr/local/texlive/
+2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/local/texlive/20
+26/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2026
+/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2026/t
+exmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2026/tex
+mf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb></usr/local/texlive/2026
+/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb></usr/local/texlive/2026/texmf-d
+ist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/
+type1/urw/times/utmbi8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw
+/times/utmr8a.pfb></usr/local/texlive/2026/texmf-dist/fonts/type1/urw/times/utm
+ri8a.pfb>
+Output written on journal_paper.pdf (15 pages, 2192133 bytes).
 PDF statistics:
- 772 PDF objects out of 1000 (max. 8388607)
- 674 compressed objects within 7 object streams
+ 777 PDF objects out of 1000 (max. 8388607)
+ 677 compressed objects within 7 object streams
  189 named destinations out of 1000 (max. 500000)
  565 words of extra memory for PDF output out of 10000 (max. 10000000)
 

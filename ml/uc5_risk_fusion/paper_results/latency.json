@@ -1,0 +1,390 @@
+{
+ "load_average_at_start": [
+  7.8271484375,
+  6.2529296875,
+  4.73974609375
+ ],
+ "timed_region": "model forward, batch 1, torch.no_grad, input prebuilt",
+ "warmup": 30,
+ "iterations_per_round": 200,
+ "rounds": 5,
+ "torch": "2.2.2",
+ "python": "3.12.7",
+ "machine": "arm64",
+ "cpu": "Apple M1",
+ "components": {
+  "IDE": {
+   "architecture": "ResNet-50",
+   "input_shape": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "params": 24033088,
+   "checkpoint": "uc1_resnet_embedder.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 91.987,
+   "fp32_weights_mb": 91.679,
+   "threads_1": {
+    "median_ms": 55.87425013072789,
+    "min_round_ms": 55.60379149392247,
+    "max_round_ms": 60.57177041657269,
+    "p95_ms": 71.54012518003583,
+    "round_medians_ms": [
+     60.57177041657269,
+     55.60379149392247,
+     55.87425013072789,
+     55.730875581502914,
+     56.17304192855954
+    ]
+   },
+   "threads_8": {
+    "median_ms": 71.54316711239517,
+    "min_round_ms": 70.66035410389304,
+    "max_round_ms": 73.96747963503003,
+    "p95_ms": 97.30145800858736,
+    "round_medians_ms": [
+     73.96747963503003,
+     71.54316711239517,
+     71.14906259812415,
+     70.66035410389304,
+     72.93512532487512
+    ]
+   }
+  },
+  "IIM": {
+   "architecture": "LSTM",
+   "input_shape": [
+    1,
+    60,
+    1
+   ],
+   "params": 50497,
+   "checkpoint": "uc2_lstm.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 0.196,
+   "fp32_weights_mb": 0.193,
+   "threads_1": {
+    "median_ms": 1.781104365363717,
+    "min_round_ms": 1.773853786289692,
+    "max_round_ms": 1.801270991563797,
+    "p95_ms": 2.2126249969005585,
+    "round_medians_ms": [
+     1.793812494724989,
+     1.801270991563797,
+     1.7753334250301123,
+     1.773853786289692,
+     1.781104365363717
+    ]
+   },
+   "threads_8": {
+    "median_ms": 1.9802504684776068,
+    "min_round_ms": 1.9594996701925993,
+    "max_round_ms": 2.0061039831489325,
+    "p95_ms": 3.524959087371826,
+    "round_medians_ms": [
+     1.99487479403615,
+     1.9594996701925993,
+     1.9802504684776068,
+     2.0061039831489325,
+     1.9793123938143253
+    ]
+   }
+  },
+  "PAM": {
+   "architecture": "BiLSTM",
+   "input_shape": [
+    1,
+    60,
+    6
+   ],
+   "params": 36993,
+   "checkpoint": "presence_model.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 0.145,
+   "fp32_weights_mb": 0.141,
+   "threads_1": {
+    "median_ms": 1.8245624378323555,
+    "min_round_ms": 1.8101250752806664,
+    "max_round_ms": 1.8397087696939707,
+    "p95_ms": 2.182458061724901,
+    "round_medians_ms": [
+     1.8397087696939707,
+     1.8346875440329313,
+     1.8245624378323555,
+     1.8166035879403353,
+     1.8101250752806664
+    ]
+   },
+   "threads_8": {
+    "median_ms": 1.8263328820466995,
+    "min_round_ms": 1.8146666698157787,
+    "max_round_ms": 1.8353748600929976,
+    "p95_ms": 2.249583601951599,
+    "round_medians_ms": [
+     1.8353748600929976,
+     1.8275000620633364,
+     1.8248336855322123,
+     1.8146666698157787,
+     1.8263328820466995
+    ]
+   }
+  },
+  "LDD": {
+   "architecture": "BiLSTM",
+   "input_shape": [
+    1,
+    120,
+    257
+   ],
+   "params": 791809,
+   "checkpoint": "uc4_drift_model.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 3.026,
+   "fp32_weights_mb": 3.021,
+   "threads_1": {
+    "median_ms": 10.528978891670704,
+    "min_round_ms": 10.514562716707587,
+    "max_round_ms": 10.893957922235131,
+    "p95_ms": 12.38645939156413,
+    "round_medians_ms": [
+     10.514562716707587,
+     10.644624941051006,
+     10.528978891670704,
+     10.516667040064931,
+     10.893957922235131
+    ]
+   },
+   "threads_8": {
+    "median_ms": 17.02175009995699,
+    "min_round_ms": 16.866249963641167,
+    "max_round_ms": 18.72524945065379,
+    "p95_ms": 22.134916856884956,
+    "round_medians_ms": [
+     18.72524945065379,
+     16.91637490876019,
+     16.866249963641167,
+     17.44912494905293,
+     17.02175009995699
+    ]
+   }
+  },
+  "GAM": {
+   "architecture": "BiLSTM x2",
+   "input_shape": [
+    1,
+    120,
+    6
+   ],
+   "params": 136321,
+   "checkpoint": "gam_model.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 0.526,
+   "fp32_weights_mb": 0.52,
+   "threads_1": {
+    "median_ms": 7.1573753375560045,
+    "min_round_ms": 7.112416438758373,
+    "max_round_ms": 7.383458316326141,
+    "p95_ms": 7.803750224411488,
+    "round_medians_ms": [
+     7.383458316326141,
+     7.126749958842993,
+     7.112416438758373,
+     7.159291999414563,
+     7.1573753375560045
+    ]
+   },
+   "threads_8": {
+    "median_ms": 7.257333025336266,
+    "min_round_ms": 7.182479137554765,
+    "max_round_ms": 10.115854674950242,
+    "p95_ms": 8.247249759733677,
+    "round_medians_ms": [
+     7.337062386795878,
+     7.257333025336266,
+     7.182479137554765,
+     10.115854674950242,
+     7.248458219692111
+    ]
+   }
+  },
+  "HGDM": {
+   "architecture": "BiLSTM x2",
+   "input_shape": [
+    1,
+    120,
+    7
+   ],
+   "params": 136833,
+   "checkpoint": "hgdm_model.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 0.528,
+   "fp32_weights_mb": 0.522,
+   "threads_1": {
+    "median_ms": 7.131875259801745,
+    "min_round_ms": 7.053833454847336,
+    "max_round_ms": 7.1816458366811275,
+    "p95_ms": 7.906791754066944,
+    "round_medians_ms": [
+     7.137187523767352,
+     7.053833454847336,
+     7.1130001451820135,
+     7.131875259801745,
+     7.1816458366811275
+    ]
+   },
+   "threads_8": {
+    "median_ms": 7.197999861091375,
+    "min_round_ms": 7.070520659908652,
+    "max_round_ms": 11.273812502622604,
+    "p95_ms": 7.898208219558001,
+    "round_medians_ms": [
+     7.35189625993371,
+     7.070520659908652,
+     7.197999861091375,
+     11.273812502622604,
+     7.172770798206329
+    ]
+   }
+  },
+  "AAM": {
+   "architecture": "LSTM",
+   "input_shape": [
+    1,
+    150,
+    1
+   ],
+   "params": 4513,
+   "checkpoint": "uc6_audio.pth",
+   "checkpoint_loaded": false,
+   "checkpoint_mb": null,
+   "fp32_weights_mb": 0.017,
+   "threads_1": {
+    "median_ms": 1.8802082631736994,
+    "min_round_ms": 1.8511665984988213,
+    "max_round_ms": 1.9004165660589933,
+    "p95_ms": 2.189416904002428,
+    "round_medians_ms": [
+     1.9004165660589933,
+     1.8674163147807121,
+     1.8802082631736994,
+     1.8511665984988213,
+     1.897979062050581
+    ]
+   },
+   "threads_8": {
+    "median_ms": 1.8880839925259352,
+    "min_round_ms": 1.886833691969514,
+    "max_round_ms": 3.221583552658558,
+    "p95_ms": 2.308459021151066,
+    "round_medians_ms": [
+     1.886833691969514,
+     1.893458655104041,
+     1.8880004063248634,
+     3.221583552658558,
+     1.8880839925259352
+    ]
+   }
+  },
+  "RFE": {
+   "architecture": "GRU (7-signal)",
+   "input_shape": [
+    1,
+    300,
+    7
+   ],
+   "params": 4002,
+   "checkpoint": "uc5_risk_gru_v3.pth",
+   "checkpoint_loaded": true,
+   "checkpoint_mb": 0.018,
+   "fp32_weights_mb": 0.015,
+   "threads_1": {
+    "median_ms": 3.8740835152566433,
+    "min_round_ms": 3.845791332423687,
+    "max_round_ms": 3.8805208168923855,
+    "p95_ms": 4.502750001847744,
+    "round_medians_ms": [
+     3.8699584547430277,
+     3.8741042371839285,
+     3.845791332423687,
+     3.8740835152566433,
+     3.8805208168923855
+    ]
+   },
+   "threads_8": {
+    "median_ms": 3.891125088557601,
+    "min_round_ms": 3.873854409903288,
+    "max_round_ms": 4.772042157128453,
+    "p95_ms": 4.588250070810318,
+    "round_medians_ms": [
+     3.911458421498537,
+     3.873854409903288,
+     3.888854291290045,
+     4.772042157128453,
+     3.891125088557601
+    ]
+   }
+  },
+  "RFE6": {
+   "architecture": "GRU (6-signal)",
+   "input_shape": [
+    1,
+    300,
+    6
+   ],
+   "params": 3906,
+   "checkpoint": null,
+   "checkpoint_loaded": false,
+   "checkpoint_mb": null,
+   "fp32_weights_mb": 0.015,
+   "threads_1": {
+    "median_ms": 3.8828125689178705,
+    "min_round_ms": 3.8314582780003548,
+    "max_round_ms": 3.9339796639978886,
+    "p95_ms": 4.373208153992891,
+    "round_medians_ms": [
+     3.9339796639978886,
+     3.908687736839056,
+     3.87977110221982,
+     3.8314582780003548,
+     3.8828125689178705
+    ]
+   },
+   "threads_8": {
+    "median_ms": 3.9087708573788404,
+    "min_round_ms": 3.8780421018600464,
+    "max_round_ms": 5.79824997112155,
+    "p95_ms": 4.5029157772660255,
+    "round_medians_ms": [
+     3.9087708573788404,
+     3.9024583529680967,
+     3.909479361027479,
+     5.79824997112155,
+     3.8780421018600464
+    ]
+   }
+  }
+ },
+ "journal_total": {
+  "threads_1": {
+   "median_sum_ms": 90.05243820138276,
+   "params": 25194056
+  },
+  "threads_8": {
+   "median_sum_ms": 112.60604253038764,
+   "params": 25194056
+  }
+ },
+ "conference_total": {
+  "threads_1": {
+   "median_sum_ms": 88.18095899187028,
+   "params": 25189447
+  },
+  "threads_8": {
+   "median_sum_ms": 110.73560430668294,
+   "params": 25189447
+  }
+ },
+ "threads_default": 8
+}

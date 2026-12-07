@@ -811,29 +811,30 @@ Fig.~\ref{fig:decoupling} visualizes the head-gaze correlation distribution. As 
 \subsection{Computational Complexity}
 
 \begin{table}[t]
-\caption{Computational Profile (CPU Inference)}
+\caption{Computational Profile (CPU Inference). Median per-frame latency of each model's forward pass on the input window it receives in deployment (batch 1, Apple M1, one thread, PyTorch 2.2; median of five interleaved rounds of 200 calls).}
 \label{tab:complexity}
 \centering
 \footnotesize
-\begin{tabular}{@{}lccc@{}}
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Component} & \textbf{Params} & \textbf{Size} & \textbf{Latency} \\
+\textbf{Component} & \textbf{Window} & \textbf{Params} & \textbf{Size} & \textbf{Latency} \\
 \midrule
-IDE (ResNet-50) & 24.03\,M & 92.0\,MB & 47.75\,ms \\
-IIM (LSTM) & 50.5\,K & 0.20\,MB & 2.91\,ms \\
-PAM (BiLSTM) & 136.3\,K & 0.14\,MB & 6.13\,ms \\
-LDD (BiLSTM) & 791.8\,K & 3.03\,MB & 16.45\,ms \\
-GAM (BiLSTM$^2$) & 58.2\,K & 0.24\,MB & 3.12\,ms \\
-HGDM (BiLSTM$^2$) & 62.1\,K & 0.25\,MB & 3.25\,ms \\
-AAM (LSTM) & 5.8\,K & 0.02\,MB & 2.50\,ms \\
-RFE (GRU) & 3.7\,K & 0.03\,MB & 2.97\,ms \\
+IDE (ResNet-50) & 1 image & 24.03\,M & 92.0\,MB & 55.87\,ms \\
+IIM (LSTM) & 60 & 50.5\,K & 0.20\,MB & 1.78\,ms \\
+PAM (BiLSTM) & 60 & 37.0\,K & 0.14\,MB & 1.82\,ms \\
+LDD (BiLSTM) & 120 & 791.8\,K & 3.03\,MB & 10.53\,ms \\
+GAM (BiLSTM$^2$) & 120 & 136.3\,K & 0.53\,MB & 7.16\,ms \\
+HGDM (BiLSTM$^2$) & 120 & 136.8\,K & 0.53\,MB & 7.13\,ms \\
+AAM (LSTM) & 150 & 4.5\,K & 0.02\,MB$^\dagger$ & 1.88\,ms \\
+RFE (GRU) & 300 & 4.0\,K & 0.02\,MB & 3.87\,ms \\
 \midrule
-\textbf{Total} & \textbf{25.14\,M} & \textbf{95.9\,MB} & \textbf{85.08\,ms} \\
+\textbf{Total} & & \textbf{25.19\,M} & \textbf{96.4\,MB} & \textbf{90.05\,ms} \\
 \bottomrule
 \end{tabular}
+\\[2pt]\raggedright\scriptsize $^\dagger$No trained AAM checkpoint exists; size of the fp32 weights. Latency does not depend on weight values.
 \end{table}
 
-The ResNet-50 backbone dominates computational complexity, representing 57.8\% of total frame latency and 95.6\% of model parameters. While all downstream temporal experts are highly compressed and easily run locally at a minimal footprint, concurrent client-side execution of the visual backbone remains demanding. To reconcile this, the system is designed to support a hybrid edge-cloud execution paradigm: computationally heavy facial embedding generation (stage 1) is offloaded to a server-side accelerated cloud GPU API, whereas the client browser processes only the lightweight temporal expert inference (stage 2) on local CPU cycles. For strict standalone CPU-only client execution, the ResNet-50 backbone can be substituted with lightweight alternatives like MobileNetV3~\cite{Howard2019} or EfficientNet-Lite~\cite{Tan2019} via ONNX or TensorFlow.js.
+The ResNet-50 backbone dominates computational complexity, representing 62.0\% of total frame latency and 95.4\% of model parameters. The seven temporal models together take 34.18\,ms per frame, close to the 33.3\,ms budget of a 30\,FPS stream on a single thread. While all downstream temporal experts are highly compressed and easily run locally at a minimal footprint, concurrent client-side execution of the visual backbone remains demanding. To reconcile this, the system is designed to support a hybrid edge-cloud execution paradigm: computationally heavy facial embedding generation (stage 1) is offloaded to a server-side accelerated cloud GPU API, whereas the client browser processes only the lightweight temporal expert inference (stage 2) on local CPU cycles. For strict standalone CPU-only client execution, the ResNet-50 backbone can be substituted with lightweight alternatives like MobileNetV3~\cite{Howard2019} or EfficientNet-Lite~\cite{Tan2019} via ONNX or TensorFlow.js.
 
 
 % ===================================================================
