@@ -199,7 +199,8 @@ class ProctoringEngine:
                 "uc6_audio": 0.9,
                 "risk": 1.0,
                 "uncertainty": 1.0,
-                "violation_type": "FACE_NOT_DETECTED"
+                "violation_type": "FACE_NOT_DETECTED",
+                "signal_status": {"gam_gaze": "no_input", "hgdm_prob": "no_input", "uc6_audio": "no_input"},
             }
 
         uc1_sim = self.uc1.compute_similarity(
@@ -248,9 +249,19 @@ class ProctoringEngine:
         # GAM — Eye Gaze Modeling (Phase 17)
         # ------------------------------------------------------
         
+        # signal_status says whether each of these experts actually measured something this
+        # frame. When it did not, its value is the neutral 0.5 that the RFE was trained with,
+        # and the UI must show "not measured" rather than a 50% reading.
+        #   live: model output | warming_up: window not yet full | no_input: no features
+        #   no_model: no trained weights | volume_rule: untrained AAM, loud-volume override fired
+        signal_status = {}
+
         g_t_prob = 0.5
         if gaze_features is not None:
             g_t_prob = self.gam.update(gaze_features)
+            signal_status["gam_gaze"] = "live" if len(self.gam.buffer) >= self.gam.max_history else "warming_up"
+        else:
+            signal_status["gam_gaze"] = "no_input"
 
         # ------------------------------------------------------
         # HGDM — Head-Gaze Dynamics (Phase 18)
@@ -261,6 +272,9 @@ class ProctoringEngine:
             # uc3_features index 2,3,4 are yaw, pitch, roll
             head_pose = uc3_features[2:5]
             h_t_prob = self.hgdm.update(head_pose, gaze_features)
+            signal_status["hgdm_prob"] = "live"
+        else:
+            signal_status["hgdm_prob"] = "no_input"
 
         # ------------------------------------------------------
         # UC6 — Acoustic Anomaly Detection (Phase 19)
@@ -269,6 +283,14 @@ class ProctoringEngine:
         audio_prob = 0.5
         if audio_features is not None:
             audio_prob = self.uc6.update(float(audio_features))
+            if len(self.uc6.buffer) < 5:
+                signal_status["uc6_audio"] = "warming_up"
+            elif not self.uc6.weights_loaded:
+                signal_status["uc6_audio"] = "volume_rule" if audio_prob > 0.5 else "no_model"
+            else:
+                signal_status["uc6_audio"] = "live"
+        else:
+            signal_status["uc6_audio"] = "no_input"
 
         # ------------------------------------------------------
         # Fast Recovery Logic (Phase 24)
@@ -344,7 +366,8 @@ class ProctoringEngine:
             "uc6_audio": audio_prob,
             "risk": risk,
             "uncertainty": uncertainty,
-            "violation_type": violation_type
+            "violation_type": violation_type,
+            "signal_status": signal_status,
         }
 
     

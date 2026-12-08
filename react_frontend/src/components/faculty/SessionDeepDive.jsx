@@ -22,6 +22,7 @@ import {
   Copy,
   Check
 } from 'lucide-react';
+import { isMeasured, notMeasuredLabel } from '../../services/signalStatus';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
@@ -137,6 +138,9 @@ export default function SessionDeepDive({ sessionId, onClose }) {
   const latest = history.length > 0 ? history[history.length - 1] : null;
   const latestMeta = latest?.meta_data || {};
   const pct = (v) => Math.max(0, Math.min(100, Number(v) * 100 || 0));
+  const sigStatus = latestMeta.signal_status;
+  const audioMeasured = isMeasured(sigStatus, 'uc6_audio');
+  const gazeMeasured = isMeasured(sigStatus, 'gam_gaze');
   const evidence = [...history].reverse().find(h => h.frame_url);
 
   if (!sessionId) return null;
@@ -599,7 +603,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                                {Object.entries(event.meta_data).filter(([, val]) => ['number', 'string'].includes(typeof val)).map(([key, val]) => (
                                                   <div key={key} className="bg-white/60 p-2 rounded-xl border border-slate-100/50">
                                                      <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest truncate">{key.replace('uc', 'UC')}</p>
-                                                     <p className="text-[10px] font-black text-slate-800">{typeof val === 'number' ? val.toFixed(3) : val}</p>
+                                                     <p className={`text-[10px] font-black ${isMeasured(event.meta_data.signal_status, key) ? 'text-slate-800' : 'text-slate-400'}`}>{!isMeasured(event.meta_data.signal_status, key) ? notMeasuredLabel(event.meta_data.signal_status, key) : typeof val === 'number' ? val.toFixed(3) : val}</p>
                                                   </div>
                                                ))}
                                             </div>
@@ -625,23 +629,23 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                    <div className="space-y-2">
                                       <div className="flex justify-between items-end">
                                          <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Acoustic Guard (UC6)</span>
-                                         <span className="text-xs font-black text-indigo-400">
-                                            { pct(latestMeta.uc6_audio).toFixed(0) }% Anomaly
+                                         <span className={`text-xs font-black ${audioMeasured ? 'text-indigo-400' : 'text-slate-500'}`}>
+                                            { audioMeasured ? `${pct(latestMeta.uc6_audio).toFixed(0)}% Anomaly` : notMeasuredLabel(sigStatus, 'uc6_audio') }
                                          </span>
                                       </div>
                                       <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                         <div className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.5)]" style={{ width: `${pct(latestMeta.uc6_audio)}%` }}></div>
+                                         <div className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.5)]" style={{ width: `${audioMeasured ? pct(latestMeta.uc6_audio) : 0}%` }}></div>
                                       </div>
                                    </div>
                                    <div className="space-y-2">
                                       <div className="flex justify-between items-end">
                                          <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Ocular Focus (GAM/UC4)</span>
-                                         <span className="text-xs font-black text-emerald-400">
-                                            { (100 - pct(latestMeta.gam_gaze ?? 1)).toFixed(0) }% Shift
+                                         <span className={`text-xs font-black ${gazeMeasured ? 'text-emerald-400' : 'text-slate-500'}`}>
+                                            { gazeMeasured ? `${(100 - pct(latestMeta.gam_gaze ?? 1)).toFixed(0)}% Shift` : notMeasuredLabel(sigStatus, 'gam_gaze') }
                                          </span>
                                       </div>
                                       <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                                         <div className="h-full bg-emerald-500" style={{ width: `${100 - pct(latestMeta.gam_gaze ?? 1)}%` }}></div>
+                                         <div className="h-full bg-emerald-500" style={{ width: `${gazeMeasured ? 100 - pct(latestMeta.gam_gaze ?? 1) : 0}%` }}></div>
                                       </div>
                                    </div>
                                    <div className="space-y-2">
