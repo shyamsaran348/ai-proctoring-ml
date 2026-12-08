@@ -2195,6 +2195,8 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
                         if k not in ('timestamp', 'risk', 'risk_score', 'smoothed_risk', 'violation_type', 'violation')
                         and isinstance(v, (int, float)) and not isinstance(v, bool)
                     }
+                    if isinstance(pt.get('signal_status'), dict):
+                        meta['signal_status'] = pt['signal_status']  # which experts actually measured
                     history.append({
                         "timestamp": ts or timezone.now().isoformat(),
                         "risk_score": float(risk or 0.0),

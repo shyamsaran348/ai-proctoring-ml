@@ -96,7 +96,9 @@ class MLProctoringAdapter:
             'left_eye_img': '',
             'right_eye_img': '',
             'face_locations': [],
-            'low_light': False
+            'low_light': False,
+            # per-expert measurement state, see ProctoringEngine.process_frame
+            'signal_status': {'gam_gaze': 'warming_up', 'hgdm_prob': 'warming_up', 'uc6_audio': 'warming_up'},
         }
         self.anomalies = []
         self.history = []
@@ -269,7 +271,8 @@ class MLProctoringAdapter:
                 'num_faces': num_faces,
                 'face_locations': face_locs,
                 'low_light': low_light,
-                'violation_type': engine_vtype
+                'violation_type': engine_vtype,
+                'signal_status': metrics.get('signal_status', {}),
             })
 
             # Status Message Construction

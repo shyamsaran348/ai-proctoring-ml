@@ -1,5 +1,6 @@
 import React from 'react';
 import { Eye, User, Cpu, AlertCircle } from 'lucide-react';
+import { isMeasured, notMeasuredLabel } from '../../services/signalStatus';
 
 export default function ExamAIBriefing({ riskData, connected }) {
   const { risk, violation, components } = riskData;
@@ -11,6 +12,7 @@ export default function ExamAIBriefing({ riskData, connected }) {
   // GAM outputs an *attentiveness* probability (1 = attentive), so diversion = 1 - G.
   const gazeDiversion = 1 - Number(components?.gam_gaze ?? 1);
   const hasTelemetry = components && components.is_active !== undefined;
+  const gazeMeasured = isMeasured(components?.signal_status, 'gam_gaze');
 
   const getStatusColor = (val) => {
     if (val > 0.7) return 'text-red-500 bg-red-50 border-red-100';
@@ -41,12 +43,12 @@ export default function ExamAIBriefing({ riskData, connected }) {
         </div>
 
         {/* Gaze Analysis */}
-        <div className={`p-4 rounded-xl border transition-all ${getStatusColor(hasTelemetry ? gazeDiversion : 0)}`}>
+        <div className={`p-4 rounded-xl border transition-all ${hasTelemetry && !gazeMeasured ? 'text-slate-500 bg-slate-50 border-slate-100' : getStatusColor(hasTelemetry ? gazeDiversion : 0)}`}>
           <div className="flex items-center gap-3 mb-2">
             <Eye size={16} />
             <span className="text-[10px] font-black uppercase opacity-70">Ocular Focus</span>
           </div>
-          <div className="text-xl font-black">{!hasTelemetry ? 'SYNCING' : gazeDiversion <= 0.7 ? 'CENTERED' : 'DIVERTED'}</div>
+          <div className="text-xl font-black">{!hasTelemetry ? 'SYNCING' : !gazeMeasured ? notMeasuredLabel(components.signal_status, 'gam_gaze').toUpperCase() : gazeDiversion <= 0.7 ? 'CENTERED' : 'DIVERTED'}</div>
         </div>
       </div>
 
