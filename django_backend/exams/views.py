@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from rest_framework.authentication import SessionAuthentication
 from .models import UserProfile
 import json
+import itertools
 import time
 import uuid
 import subprocess
@@ -726,27 +727,38 @@ def list_proctoring_records(request):
     return Response(data)
 
 
+def in_progress_sessions():
+    """Exam sessions that are genuinely in progress, as (session, proctor, seconds_left, is_live).
+
+    A session row stays status='active' until it is submitted, so abandoned sessions
+    (time expired, nothing streaming, not paused) would otherwise count forever. Both the
+    live-sessions list and the dashboard counter use this, so they always agree.
+    """
+    now = time.time()
+    sessions = (
+        ExamSession.objects.filter(status='active', student__isnull=False)
+        .select_related('student', 'contest')
+        .order_by('-start_time')
+    )
+    for sess in sessions:
+        proctor = PROCTORING_INSTANCES.get(sess.session_id)
+        last_update = proctor.latest_status.get('last_update') if proctor else None
+        seconds_left = sess.seconds_left()
+        is_live = bool(proctor and last_update and now - last_update < 10)
+        if seconds_left == 0 and not is_live and not sess.is_paused:
+            continue  # time expired and nothing streaming: abandoned session, not "in progress"
+        yield sess, proctor, seconds_left, is_live
+
+
 @api_view(['GET'])
 def list_active_sessions(request):
     """Faculty-only overview of in-progress exam sessions with live proctoring state."""
     if not (request.user.is_authenticated and request.user.is_staff):
         return Response({'error': 'Unauthorized'}, status=403)
-    now = time.time()
-    sessions = (
-        ExamSession.objects.filter(status='active', student__isnull=False)
-        .select_related('student', 'contest')
-        .order_by('-start_time')[:200]
-    )
     data = []
-    for sess in sessions:
-        proctor = PROCTORING_INSTANCES.get(sess.session_id)
+    for sess, proctor, seconds_left, is_live in itertools.islice(in_progress_sessions(), 200):
         live = proctor.latest_status if proctor else {}
-        last_update = live.get('last_update') if proctor else None
         violation = live.get('violation_type')
-        seconds_left = sess.seconds_left()
-        is_live = bool(proctor and last_update and now - last_update < 10)
-        if seconds_left == 0 and not is_live and not sess.is_paused:
-            continue  # time expired and nothing streaming: abandoned session, not "in progress"
         data.append({
             'session_id': sess.session_id,
             'student': sess.student.username,
@@ -2275,7 +2287,7 @@ def dashboard_stats(request):
     stats = {
         'total_problems': Problem.objects.count(),
         'total_mcqs': MCQQuestion.objects.count(),
-        'active_sessions': ExamSession.objects.filter(status='active').count(),
+        'active_sessions': sum(1 for _ in in_progress_sessions()),  # same definition as the live list
         'verified_students': User.objects.filter(is_staff=False).count(), # Simplification
         'recent_anomalies': ProctoringRecord.objects.filter(timestamp__gte=last_24h, risk_score__gt=0.7).count(),
         'total_contests': Contest.objects.count()
