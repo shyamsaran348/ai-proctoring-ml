@@ -28,6 +28,7 @@ import uuid
 import subprocess
 import tempfile
 import os
+import sys
 import threading
 from django.utils import timezone
 
@@ -118,6 +119,23 @@ def _safe_json_loads(s, fallback):
         return json.loads(s)
     except Exception:
         return fallback
+
+
+def _same_result(actual, expected):
+    """Compare a program's result with the expected answer on the server.
+
+    The expected answer is never written into the program that runs the student's code,
+    so that code cannot read it or tamper with the comparison.
+    """
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def _parse_result_line(stdout, marker):
+    """Return the JSON payload of the last line that starts with `marker`, or None."""
+    for line in reversed(stdout.strip().splitlines()):
+        if line.startswith(marker):
+            return json.loads(line[len(marker):])
+    return None
 
 
 class CodeExecutionView(View):
@@ -517,20 +535,18 @@ import java.util.*;
             try:
                 test_input = _safe_json_loads(tc.get('input_data', tc.get('input')), [])
                 expected = _safe_json_loads(tc.get('expected_output', tc.get('expected')), None)
+                marker = f"__RESULT_{uuid.uuid4().hex}__"
                 with tempfile.NamedTemporaryFile(mode='w', suffix='.js', delete=False) as f:
                     wrapped_code = f"""
 {code}
 
 const testInput = {json.dumps(test_input)};
-const expectedOutput = {json.dumps(expected)};
 (async () => {{
   try {{
     const out = (typeof solve === 'function') ? await solve(...testInput) : null;
-    console.log(JSON.stringify({{
-      success: true, result: out, expected: expectedOutput, passed: JSON.stringify(out) === JSON.stringify(expectedOutput)
-    }}));
+    console.log({json.dumps(marker)} + JSON.stringify({{ success: true, result: out === undefined ? null : out }}));
   }} catch (error) {{
-    console.log(JSON.stringify({{ success: false, error: String(error) }}));
+    console.log({json.dumps(marker)} + JSON.stringify({{ success: false, error: String(error) }}));
   }}
 }})();
 """
@@ -540,12 +556,15 @@ const expectedOutput = {json.dumps(expected)};
                 result = subprocess.run(['node', temp_file], capture_output=True, text=True, timeout=10)
                 if result.returncode == 0:
                     try:
-                        output = json.loads(result.stdout.strip().splitlines()[-1])
+                        output = _parse_result_line(result.stdout, marker)
+                        if output is None:
+                            raise json.JSONDecodeError('no result line', result.stdout, 0)
+                        ok = bool(output.get('success'))
                         results.append({
                             'name': tc.get('name', 'Test'),
                             'input': test_input, 'expected': expected,
                             'actual': output.get('result'),
-                            'passed': bool(output.get('passed')),
+                            'passed': ok and _same_result(output.get('result'), expected),
                             'error': output.get('error')
                         })
                     except json.JSONDecodeError:
@@ -572,36 +591,34 @@ const expectedOutput = {json.dumps(expected)};
             try:
                 test_input = _safe_json_loads(tc.get('input_data', tc.get('input')), [])
                 expected = _safe_json_loads(tc.get('expected_output', tc.get('expected')), None)
+                marker = f"__RESULT_{uuid.uuid4().hex}__"
                 with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
                     wrapped_code = f"""
 {code}
 
 import json
-test_input = {json.dumps(test_input)}
-expected_output = {json.dumps(expected)}
+test_input = json.loads({json.dumps(json.dumps(test_input))})
 try:
     out = solve(*test_input) if 'solve' in globals() else None
-    print(json.dumps({{
-        "success": True,
-        "result": out,
-        "expected": expected_output,
-        "passed": json.dumps(out, sort_keys=True) == json.dumps(expected_output, sort_keys=True)
-    }}))
+    print({marker!r} + json.dumps({{"success": True, "result": out}}))
 except Exception as e:
-    print(json.dumps({{ "success": False, "error": str(e) }}))
+    print({marker!r} + json.dumps({{"success": False, "error": str(e)}}))
 """
                     f.write(wrapped_code)
                     temp_file = f.name
 
-                result = subprocess.run(['python', temp_file], capture_output=True, text=True, timeout=10)
+                result = subprocess.run([sys.executable, '-I', temp_file], capture_output=True, text=True, timeout=10)
                 if result.returncode == 0:
                     try:
-                        output = json.loads(result.stdout.strip().splitlines()[-1])
+                        output = _parse_result_line(result.stdout, marker)
+                        if output is None:
+                            raise json.JSONDecodeError('no result line', result.stdout, 0)
+                        ok = bool(output.get('success'))
                         results.append({
                             'name': tc.get('name', 'Test'),
                             'input': test_input, 'expected': expected,
                             'actual': output.get('result'),
-                            'passed': bool(output.get('passed')),
+                            'passed': ok and _same_result(output.get('result'), expected),
                             'error': output.get('error')
                         })
                     except json.JSONDecodeError:
