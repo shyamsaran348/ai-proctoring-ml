@@ -97,6 +97,9 @@ else:
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
+            # Concurrent requests (e.g. two exam starts at once) otherwise fail with
+            # "database is locked": take the write lock at BEGIN and wait for it.
+            'OPTIONS': {'transaction_mode': 'IMMEDIATE', 'timeout': 20},
         }
     }
 

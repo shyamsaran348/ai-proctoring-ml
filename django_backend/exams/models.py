@@ -367,6 +367,18 @@ class ExamSession(models.Model):
     def __str__(self):
         return f"Session {self.session_id} ({self.status})"
 
+    class Meta:
+        constraints = [
+            # A student has at most one in-progress attempt per exam. Without this,
+            # concurrent start requests could create several, and every later start
+            # failed with MultipleObjectsReturned.
+            models.UniqueConstraint(
+                fields=['contest', 'student'],
+                condition=models.Q(status='active', contest__isnull=False, student__isnull=False),
+                name='one_active_session_per_student_exam',
+            ),
+        ]
+
 
 class Submission(models.Model):
     STATUS_CHOICES = (
