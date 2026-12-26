@@ -8,6 +8,7 @@ from django.conf.urls.static import static
 from django.http import HttpResponse
 from django.views.generic import TemplateView
 from django.views.static import serve
+from exams.media_access import protected_media
 import os
 
 
@@ -21,16 +22,18 @@ urlpatterns = [
     path('assets/<path:path>', serve, {
         'document_root': os.path.join(settings.BASE_DIR.parent, 'react_frontend', 'dist', 'assets')
     }),
+
+    # Face photos, evidence frames and answer scripts: login and ownership checked, in every mode.
+    path('media/<path:path>', protected_media, name='protected_media'),
     
 ]
 
-# Serve static and media files in development
+# Serve static files in development. Media is never served this way: see protected_media.
 if settings.DEBUG:
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 # The SPA catch-all must come last: Django matches patterns in order, so anything
-# appended after it (such as the media route above) would never be reached.
+# appended after it would never be reached.
 urlpatterns += [
     re_path(r'^.*$', TemplateView.as_view(template_name='index.html'), name='react_index'),
 ]

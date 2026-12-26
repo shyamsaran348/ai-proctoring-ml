@@ -53,6 +53,8 @@ class UserProfile(models.Model):
     # Account settings
     email_verified = models.BooleanField(default=False)
     is_premium = models.BooleanField(default=False)
+    # When the student agreed to their reference photo being stored and used for identity checks.
+    photo_consent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -330,6 +332,9 @@ class ExamSession(models.Model):
     tab_switches = models.IntegerField(default=0)
     copy_paste_attempts = models.IntegerField(default=0)
     right_click_attempts = models.IntegerField(default=0)
+    # When the student agreed to camera/microphone monitoring for this session. The server
+    # refuses identity snapshots and proctoring frames until this is set.
+    monitoring_consent_at = models.DateTimeField(null=True, blank=True)
 
     @property
     def is_paused(self):

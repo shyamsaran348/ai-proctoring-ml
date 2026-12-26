@@ -1536,6 +1536,9 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
              return Response({'error': 'Login required'}, status=403)
         if session.student and session.student.username != student_id:
              return Response({'error': 'This session belongs to another student.'}, status=403)
+        if not session.monitoring_consent_at:
+             return Response({'error': 'Agree to exam monitoring before identity verification.',
+                              'code': 'consent_required'}, status=403)
         
         # Link student to session if not already set
         if not session.student:
@@ -2006,12 +2009,28 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         return Response({'ok': True})
 
     @action(detail=True, methods=['post'])
+    def consent(self, request, session_id=None):
+        """Record that the student agreed to camera and microphone monitoring for this session."""
+        session = self.get_object()
+        if request.user.is_staff or (session.student and session.student_id != request.user.id):
+            return Response({'error': 'Only the student taking this exam can give consent.'}, status=403)
+        if request.data.get('agree') is not True:
+            return Response({'error': 'Consent was not given.'}, status=400)
+        if not session.monitoring_consent_at:
+            session.monitoring_consent_at = timezone.now()
+            session.save(update_fields=['monitoring_consent_at'])
+        return Response({'consented_at': session.monitoring_consent_at})
+
+    @action(detail=True, methods=['post'])
     def receive_frame(self, request, session_id=None):
         """
         Receives a frame from the frontend (Client-Side Proctoring)
         and pushes it to the ML Engine (Asynchronously).
         """
         session = self.get_object()
+        if not session.monitoring_consent_at:
+            return Response({'error': 'Monitoring consent has not been given for this session.',
+                             'code': 'consent_required'}, status=403)
         frame_data = request.data.get('frame')
         audio_volume = request.data.get('audio_volume', None)
         

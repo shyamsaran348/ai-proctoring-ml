@@ -16,10 +16,12 @@ class RegisterSerializer(serializers.ModelSerializer):
     last_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     aadhar_number = serializers.CharField(write_only=True, required=False, allow_blank=True)
     photo = serializers.ImageField(write_only=True, required=False, allow_null=True)
+    photo_consent = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'role', 'first_name', 'last_name', 'aadhar_number', 'photo']
+        fields = ['username', 'email', 'password', 'role', 'first_name', 'last_name', 'aadhar_number', 'photo',
+                  'photo_consent']
         extra_kwargs = {
             'username': {'required': True},
             'email': {'required': True},
@@ -35,8 +37,16 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("A user with this email already exists.")
         return value
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs.get('photo') and not attrs.get('photo_consent'):
+            raise serializers.ValidationError(
+                {'photo_consent': 'Agree to the storage and use of your reference photo to register with it.'})
+        return attrs
+
     def create(self, validated_data):
         role = validated_data.pop('role', None)
+        photo_consent = validated_data.pop('photo_consent', False)
         first_name = validated_data.pop('first_name', '')
         last_name = validated_data.pop('last_name', '')
         aadhar_number = validated_data.pop('aadhar_number', '')
@@ -56,6 +66,9 @@ class RegisterSerializer(serializers.ModelSerializer):
         if photo:
             # 1. Save to UserProfile (Standard Django)
             profile.avatar = photo
+            if photo_consent:
+                from django.utils import timezone
+                profile.photo_consent_at = timezone.now()
             profile.save()
             
             # 2. Save strict Reference Copy for Proctoring Verification
