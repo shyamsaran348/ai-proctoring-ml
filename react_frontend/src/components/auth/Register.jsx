@@ -17,6 +17,7 @@ export default function Register() {
   const [isFaculty, setIsFaculty] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
+  const [photoConsent, setPhotoConsent] = useState(false);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   
@@ -60,6 +61,11 @@ export default function Register() {
       return;
     }
 
+    if (!isFaculty && !photoConsent) {
+      setError("Agree to the storage and use of your reference photo to create a student account.");
+      return;
+    }
+
     setIsLoading(true);
     
     // Construct FormData for multipart submission
@@ -74,6 +80,7 @@ export default function Register() {
     if (!isFaculty) {
       data.append('aadhar_number', formData.aadharNumber);
       data.append('photo', photo);
+      data.append('photo_consent', 'true');
     } else {
       data.append('invite_code', formData.inviteCode);
     }
@@ -256,6 +263,19 @@ export default function Register() {
                       <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Upload Photo</p>
                     </>
                   )}
+                </div>
+                <div className="mt-4 flex items-start gap-3 bg-slate-50 p-4 rounded-xl">
+                  <input
+                    type="checkbox"
+                    id="photo-consent"
+                    checked={photoConsent}
+                    onChange={(e) => setPhotoConsent(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <label htmlFor="photo-consent" className="text-xs font-medium text-slate-600 leading-snug cursor-pointer">
+                    I agree that this photo is stored on the exam server and compared with my camera at the start
+                    of each exam to confirm my identity. Faculty accounts can see it.
+                  </label>
                 </div>
               </div>
             )}

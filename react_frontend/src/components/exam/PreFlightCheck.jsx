@@ -7,12 +7,17 @@ import {
   AlertCircle, 
   CheckCircle, 
   ChevronRight,
-  Info
+  Info,
+  FileCheck
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import api from '../../services/api';
 import BiometricOnboarding from './BiometricOnboarding';
+import MonitoringConsent from './MonitoringConsent';
 
 export default function PreFlightCheck({ sessionId, onVerified }) {
-  const [currentStep, setCurrentStep] = useState(0); // 0: Connectivity, 1: Hardware, 2: Rules, 3: Biometric
+  // 0: Consent (before any camera access), 1: Connectivity, 2: Hardware, 3: Rules, 4: Identity
+  const [currentStep, setCurrentStep] = useState(0);
   const [checks, setChecks] = useState({
     network: { status: 'idle', latency: null },
     camera: { status: 'idle' },
@@ -22,12 +27,28 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
   });
   const [error, setError] = useState(null);
   const [agreed, setAgreed] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentError, setConsentError] = useState(null);
+  const navigate = useNavigate();
 
-  // Step 0: Network Check
+  const acceptConsent = async () => {
+    setConsentSaving(true);
+    setConsentError(null);
+    try {
+      await api.post(`/sessions/${sessionId}/consent/`, { agree: true });
+      setCurrentStep(1);
+    } catch (err) {
+      setConsentError(err.response?.data?.error || 'Could not record your consent. Check your connection and try again.');
+    } finally {
+      setConsentSaving(false);
+    }
+  };
+
+  // Step 1: Network Check
   useEffect(() => {
-    if (currentStep === 0) {
+    if (currentStep === 1) {
       runNetworkCheck();
-    } else if (currentStep === 1) {
+    } else if (currentStep === 2) {
       runHardwareCheck();
     }
   }, [currentStep]);
@@ -49,7 +70,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     }
   };
 
-  // Step 1: Hardware Check
+  // Step 2: Hardware Check
   const runHardwareCheck = async () => {
     setError(null);
     setChecks(prev => ({ 
@@ -93,7 +114,18 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
     }
   };
 
-  if (currentStep === 3) {
+  if (currentStep === 0) {
+    return (
+      <MonitoringConsent
+        onAccept={acceptConsent}
+        onDecline={() => navigate('/dashboard')}
+        saving={consentSaving}
+        error={consentError}
+      />
+    );
+  }
+
+  if (currentStep === 4) {
     return <BiometricOnboarding sessionId={sessionId} onVerified={onVerified} />;
   }
 
@@ -108,10 +140,11 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
             
             <div className="space-y-6">
               {[
-                { label: 'Connectivity', icon: <Wifi size={18} />, step: 0 },
-                { label: 'Hardware', icon: <Camera size={18} />, step: 1 },
-                { label: 'Environment', icon: <Info size={18} />, step: 2 },
-                { label: 'Identity', icon: <Camera size={18} />, step: 3 },
+                { label: 'Consent', icon: <FileCheck size={18} />, step: 0 },
+                { label: 'Connectivity', icon: <Wifi size={18} />, step: 1 },
+                { label: 'Hardware', icon: <Camera size={18} />, step: 2 },
+                { label: 'Exam Rules', icon: <Info size={18} />, step: 3 },
+                { label: 'Identity', icon: <Camera size={18} />, step: 4 },
               ].map((item, idx) => (
                 <div 
                   key={idx} 
@@ -130,7 +163,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
 
         {/* Content Area */}
         <div className="p-10 flex-1 flex flex-col">
-          {currentStep === 0 && (
+          {currentStep === 1 && (
             <div className="flex-1 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <h3 className="text-2xl font-black text-slate-900 mb-4">Checking Connection</h3>
               <p className="text-slate-500 mb-8 font-medium italic">Checking your connection to the proctoring server...</p>
@@ -158,16 +191,16 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
               )}
 
               <button
-                onClick={() => setCurrentStep(1)}
+                onClick={() => setCurrentStep(2)}
                 disabled={checks.network.status !== 'success'}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all disabled:opacity-50 mt-auto shadow-lg shadow-indigo-100"
               >
-                Proceed to Hardware <ChevronRight size={20} />
+                Check Camera & Microphone <ChevronRight size={20} />
               </button>
             </div>
           )}
 
-          {currentStep === 1 && (
+          {currentStep === 2 && (
             <div className="flex-1 animate-in fade-in slide-in-from-right-4 duration-500">
               <h3 className="text-2xl font-black text-slate-900 mb-4">Camera & Microphone</h3>
               <p className="text-slate-500 mb-8 font-medium">Make sure your camera and microphone are working.</p>
@@ -210,17 +243,17 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                   Retry Access
                 </button>
                 <button 
-                  onClick={() => setCurrentStep(2)}
+                  onClick={() => setCurrentStep(3)}
                   disabled={checks.camera.status !== 'success' || checks.screen.status !== 'success'}
                   className="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Initialize Rules <ChevronRight size={20} />
+                  Continue to Exam Rules <ChevronRight size={20} />
                 </button>
               </div>
             </div>
           )}
 
-          {currentStep === 2 && (
+          {currentStep === 3 && (
             <div className="flex-1 animate-in fade-in zoom-in-95 duration-500">
               <h3 className="text-2xl font-black text-slate-900 mb-6">Exam Rules</h3>
               
@@ -243,12 +276,12 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
               <div className="flex items-start gap-3 mb-8 bg-slate-50 p-4 rounded-xl">
                 <input type="checkbox" id="agree" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
                 <label htmlFor="agree" className="text-xs font-bold text-slate-600 leading-tight cursor-pointer">
-                  I understand that my biometric hash will be processed to maintain academic integrity and I agree to the protocol.
+                  I have read the exam rules and will follow them.
                 </label>
               </div>
 
               <button 
-                onClick={() => setCurrentStep(3)}
+                onClick={() => setCurrentStep(4)}
                 disabled={!agreed}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg mt-auto disabled:opacity-50 disabled:cursor-not-allowed"
               >
