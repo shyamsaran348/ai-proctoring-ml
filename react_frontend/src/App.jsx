@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { ConfirmProvider } from './context/ConfirmContext';
 
 // Pages
 import Login from './components/auth/Login';
@@ -47,6 +48,7 @@ export default function App() {
     <Router>
       <AuthProvider>
         <ToastProvider>
+        <ConfirmProvider>
           <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<Login />} />
@@ -84,6 +86,7 @@ export default function App() {
             <Route path="/" element={<RootRedirect />} />
             <Route path="*" element={<RootRedirect />} />
           </Routes>
+        </ConfirmProvider>
         </ToastProvider>
       </AuthProvider>
     </Router>

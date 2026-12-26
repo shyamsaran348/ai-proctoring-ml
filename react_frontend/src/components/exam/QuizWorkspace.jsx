@@ -133,7 +133,7 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
         {/* Progress metrics */}
         <div className="mt-auto pt-6 border-t border-slate-700/60 space-y-3 shrink-0">
           <div className="flex justify-between text-[10px] font-black uppercase tracking-wider text-slate-400 leading-none">
-            <span>Uplink Integrity</span>
+            <span>Connection</span>
             <span className="text-emerald-400">Autosave Active</span>
           </div>
           <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">

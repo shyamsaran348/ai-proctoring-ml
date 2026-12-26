@@ -3,6 +3,7 @@ import { Plus, Trash2, Edit3, Search, Code, ListOrdered, Cpu, Zap, LayoutGrid } 
 import api from '../../services/api';
 import QuestionEditor from './QuestionEditor';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 export default function QuestionBank() {
   const [questions, setQuestions] = useState([]);
@@ -10,6 +11,7 @@ export default function QuestionBank() {
   const [tab, setTab] = useState('coding'); // coding, mcq
   const [search, setSearch] = useState('');
   const { toast } = useToast();
+  const confirm = useConfirm();
   
   // Editor state
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -35,7 +37,13 @@ export default function QuestionBank() {
 
   const handleDelete = async (q) => {
     const label = q.title || q.question_text || `#${q.id}`;
-    if (!window.confirm(`Delete "${String(label).slice(0, 80)}"? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: `Delete "${String(label).slice(0, 80)}"?`,
+      message: 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.delete(`${tab === 'coding' ? '/problems/' : '/mcqs/'}${q.id}/`);
       toast.success('Question deleted.');

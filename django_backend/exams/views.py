@@ -2381,53 +2381,6 @@ class loginview(APIView):
         return render(request, 'login.html')
 
 
-@api_view(['GET'])
-def test_verification(request):
-    """Test endpoint to check verification system status"""
-    try:
-        # Check if required directories exist
-        students_dir = os.path.join(settings.BASE_DIR, 'static', 'uploads', 'students')
-        embeddings_dir = os.path.join(settings.BASE_DIR, 'static', 'uploads', 'embeddings')
-        
-        # Check if DeepFace is available
-        try:
-            from deepface import DeepFace
-            deepface_available = True
-        except ImportError:
-            deepface_available = False
-        
-        # Check if OpenCV is available
-        try:
-            import cv2
-            cv2_available = True
-        except ImportError:
-            cv2_available = False
-        
-        # Check if directories exist
-        students_dir_exists = os.path.exists(students_dir)
-        embeddings_dir_exists = os.path.exists(embeddings_dir)
-        
-        # List registered photos
-        registered_photos = []
-        if students_dir_exists:
-            for file in os.listdir(students_dir):
-                if file.endswith('.jpg') and not file.endswith('_reference.jpg'):
-                    registered_photos.append(file)
-        
-        return Response({
-            'status': 'ok',
-            'deepface_available': deepface_available,
-            'cv2_available': cv2_available,
-            'students_dir_exists': students_dir_exists,
-            'embeddings_dir_exists': embeddings_dir_exists,
-            'registered_photos': registered_photos,
-            'students_dir': students_dir,
-            'embeddings_dir': embeddings_dir
-        })
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-
 @method_decorator(csrf_exempt, name='dispatch')   # disable CSRF for this view
 class registerview(APIView):
     parser_classes = [MultiPartParser, FormParser]  # allow file upload

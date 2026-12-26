@@ -130,7 +130,7 @@ export default function ExamDesigner({ contestId, onClose }) {
         mcqs: selected.mcqs.map((m, i) => ({ id: m.id, order: i }))
       };
       await api.post(`/contests/${contestId}/update_structure/`, payload);
-      toast.success('Examination Node Restructured Successfully.');
+      toast.success('Exam updated.');
       onClose();
     } catch {
       toast.error('Restructuring command failed.');
@@ -151,7 +151,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                    <Layers size={32} />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Node Structure Designer</h2>
+                  <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Edit Exam</h2>
                   <p className="text-sm font-medium text-slate-400 italic">Configure the sequence and constraints of the examination flow.</p>
                 </div>
              </div>
@@ -166,7 +166,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                    className="px-8 py-3 bg-indigo-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-lg shadow-indigo-100 flex items-center gap-3 active:scale-95"
                 >
                    {isSaving ? 'Synching...' : (
-                      <> <Save size={16} /> Deploy Structure </>
+                      <> <Save size={16} /> Save Exam </>
                    )}
                 </button>
              </div>
@@ -258,7 +258,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                 </div>
 
                 <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-2">
-                   <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mb-4">Coding Protocols</p>
+                   <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mb-4">Coding Problems</p>
                    {available.problems.filter(p => matchesSearch(p.title)).map(p => (
                       <div key={p.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md transition-all flex items-center justify-between">
                          <div>
@@ -271,7 +271,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       </div>
                    ))}
 
-                   <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mt-8 mb-4">MCQ Artifacts</p>
+                   <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mt-8 mb-4">Multiple Choice</p>
                    {available.mcqs.filter(m => matchesSearch(m.question_text)).map(m => (
                       <div key={m.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md transition-all flex items-center justify-between">
                          <div className="flex-1 pr-4">
@@ -319,7 +319,7 @@ export default function ExamDesigner({ contestId, onClose }) {
                       <div className="py-20 border-2 border-dashed border-slate-200 rounded-[40px] flex flex-col items-center justify-center text-slate-300">
                          <Layers size={48} className="mb-4 opacity-20" />
                          <p className="text-sm font-black uppercase tracking-widest leading-none">Structure Empty</p>
-                         <p className="text-xs mt-2 italic">Add resources from the bank to begin constructing the node.</p>
+                         <p className="text-xs mt-2 italic">Add questions from the question bank to build this exam.</p>
                       </div>
                    ) : (
                       <div className="space-y-3">

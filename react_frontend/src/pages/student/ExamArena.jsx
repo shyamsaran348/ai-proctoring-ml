@@ -220,7 +220,7 @@ export default function ExamArena() {
       await api.post(`/sessions/${sessionId}/submit/`, {
         finalize: true
       });
-      toast.success("Secure Assessment Node Finalized. Your attempts have been saved.");
+      toast.success("Exam submitted. Your answers have been saved.");
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
@@ -274,7 +274,7 @@ export default function ExamArena() {
     };
     const handleCutCopyPaste = (e) => {
       e.preventDefault();
-      toast.error("SECURITY ALERT: Cut, copy, and paste are restricted inside the Exam Arena!");
+      toast.error("Cut, copy and paste are disabled during the exam.");
       reportViolation('CLIPBOARD_ACCESS');
     };
     window.addEventListener('visibilitychange', handleVisibilityChange);
@@ -311,27 +311,27 @@ export default function ExamArena() {
           </div>
           
           <h2 className="text-3xl font-black mb-3 uppercase tracking-tight">
-            Secure Overwatch Shield
+            Ready to Begin
           </h2>
           <p className="text-slate-300 font-medium mb-8 leading-relaxed text-sm">
-            Biometric match validated successfully. Your secure testing slot is synchronized. 
-            Click below to initiate full-screen security overwatch and enter the assessment.
+            Your identity has been verified. The exam opens in full screen when you start,
+            and the timer begins then.
           </p>
 
           <div className="bg-slate-950/60 rounded-2xl p-5 mb-8 border border-white/5 text-left text-xs font-semibold text-slate-400 leading-relaxed space-y-2">
             <div className="flex items-center gap-2 text-indigo-400 font-bold uppercase tracking-wider mb-1">
-              <Activity size={12} /> Proctoring Protocols:
+              <Activity size={12} /> During the exam:
             </div>
-            <div>• Full-screen browser reinforcement is strictly enforced.</div>
-            <div>• Real-time webcam and decibel feeds will monitor eye-gaze and audio.</div>
-            <div>• Exiting full-screen or switching tabs generates security violations.</div>
+            <div>• Stay in full screen for the whole exam.</div>
+            <div>• Your camera and microphone are monitored for gaze, presence and noise.</div>
+            <div>• Leaving full screen or switching tabs is recorded as a violation.</div>
           </div>
 
           <button
             onClick={handleActivateArena}
             className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-black text-sm uppercase tracking-[0.15em] hover:bg-indigo-500 transition-all active:scale-95 shadow-xl shadow-indigo-900/30"
           >
-            Activate Secure Arena
+            Start Exam
           </button>
         </div>
       </div>
@@ -348,7 +348,7 @@ export default function ExamArena() {
                    <AlertTriangle size={14} /> Critical Risk - Monitor Intervening
                 </div>
                 <div className="text-[8px] opacity-80 tracking-widest bg-black/20 px-2 py-0.5 rounded-full">
-                   Reason: {riskData.violation?.replace(/_/g, ' ') || 'Sustained Anomaly'}
+                   Reason: {riskData.violation?.replace(/_/g, ' ') || 'Repeated unusual activity'}
                 </div>
              </div>
           )}
@@ -362,12 +362,12 @@ export default function ExamArena() {
                    {isPaused ? <Lock size={40} /> : <EyeOff size={40} />}
                 </div>
                 <h2 className="text-2xl font-black text-slate-900 mb-2 uppercase tracking-tight">
-                   {isPaused ? 'Exam Paused' : 'Sentinel Focus Lock'}
+                   {isPaused ? 'Exam Paused' : 'Return to the Exam'}
                 </h2>
                 <p className="text-slate-500 font-medium mb-8 leading-relaxed">
                    {isPaused 
                      ? 'A proctor has manually paused your session. Please wait for the "RESUME" signal.'
-                     : 'Focus integrity was lost. Switching tabs or windows is prohibited during the Secure Sentinel session.'}
+                     : 'You left the exam window. Switching tabs or windows is not allowed and has been recorded.'}
                 </p>
                 
                 <div className="bg-red-50 border border-red-100 rounded-xl px-4 py-3 mb-8">
@@ -380,7 +380,7 @@ export default function ExamArena() {
                       onClick={() => { setIsLocked(false); setLockReason(null); }}
                       className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-slate-800 transition-all active:scale-95 shadow-xl shadow-slate-200"
                    >
-                      Return to Arena
+                      Return to Exam
                    </button>
                 )}
              </div>
@@ -395,11 +395,11 @@ export default function ExamArena() {
              </div>
              <div>
                <h1 className="text-xl font-black text-slate-800 tracking-tight leading-tight uppercase">
-                 {sessionData?.contest_title || sessionData?.problem?.title || 'Secure Assessment Node'}
+                 {sessionData?.contest_title || sessionData?.problem?.title || 'Exam'}
                </h1>
                <div className="flex items-center gap-2 mt-0.5">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                  <p className="text-[10px] text-emerald-600 font-black uppercase tracking-[0.2em]">Enforcement Active</p>
+                  <p className="text-[10px] text-emerald-600 font-black uppercase tracking-[0.2em]">Proctoring on</p>
                </div>
              </div>
           </div>
@@ -460,7 +460,7 @@ export default function ExamArena() {
              {/* Problem Content */}
              <div className="p-8 border-b border-gray-100 flex-1">
                 <h2 className="text-2xl font-extrabold text-gray-900 mb-6 flex items-center">
-                   <Shield className="mr-3 text-emerald-500" size={28}/> Task Descriptor
+                   <Shield className="mr-3 text-emerald-500" size={28}/> Problem
                 </h2>
                 {problem ? (
                   <div className="space-y-6">

@@ -35,17 +35,17 @@ export default function SafeZoneHud({ riskScore, violationType, connected }) {
   let hint = '';
   if (!connected) {
     hudState = { class: 'bg-gray-100 text-gray-500 border-gray-200', text: 'Camera Offline', Icon: ShieldAlert };
-    hint = 'Sentinel Link Disconnected. Please check your camera.';
+    hint = 'Camera disconnected. Check that your camera is plugged in and allowed.';
   } else {
     if (riskScore >= 0.3) {
       hint = HINTS[violationType] || 'System detecting unusual patterns. Please stay focused.';
     }
     if (riskScore >= 0.7) {
-      hudState = { class: 'risk-danger', text: violationType?.replace(/_/g, ' ') || 'Critical Anomaly', Icon: OctagonAlert };
+      hudState = { class: 'risk-danger', text: violationType?.replace(/_/g, ' ') || 'Serious violation', Icon: OctagonAlert };
     } else if (riskScore >= 0.3) {
-      hudState = { class: 'risk-warning', text: 'Warning: Policy Deviation', Icon: ShieldAlert };
+      hudState = { class: 'risk-warning', text: 'Warning: Unusual Activity', Icon: ShieldAlert };
     } else {
-      hudState = { class: 'risk-safe', text: 'Safe Zone Active', Icon: ShieldCheck };
+      hudState = { class: 'risk-safe', text: 'All Clear', Icon: ShieldCheck };
     }
   }
 
@@ -85,7 +85,7 @@ export default function SafeZoneHud({ riskScore, violationType, connected }) {
                  ) : (
                    <div className="flex items-center gap-3 mt-1.5 min-w-[200px]">
                       <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-80 border-r border-current/20 pr-3">
-                         {connected ? `Sentinel Fusion: ${(riskScore * 100).toFixed(1)}%` : 'Link Initializing...'}
+                         {connected ? `Risk level: ${(riskScore * 100).toFixed(1)}%` : 'Connecting...'}
                       </p>
                       <div className="flex items-center gap-1 opacity-70">
                          <div className={`w-1 h-1 rounded-full ${connected ? 'bg-current animate-pulse' : 'bg-slate-400'}`}></div>

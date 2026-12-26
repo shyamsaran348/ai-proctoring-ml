@@ -5,7 +5,7 @@ from django.contrib import admin
 from django.urls import path, include, re_path
 from django.conf import settings
 from django.conf.urls.static import static
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse
 from django.views.generic import TemplateView
 from django.views.static import serve
 import os
@@ -16,17 +16,6 @@ urlpatterns = [
     path('api/', include('exams.urls')),
     # Add favicon route to prevent 404 errors
     path('favicon.ico', lambda request: HttpResponse(status=204, content_type='image/x-icon')),
-    # MongoDB test endpoint
-    path('test-mongo/', lambda request: JsonResponse({'status': 'MongoDB test endpoint'}), name='test_mongo'),
-    # URL debug endpoint
-    path('debug-urls/', lambda request: JsonResponse({
-        'available_urls': [
-            '/api/problems/',
-            '/api/sessions/',
-            '/api/sessions/{id}/submit/',
-            '/api/execute/'
-        ]
-    }), name='debug_urls'),
     
     # Route for serving built static assets from React's dist/assets
     path('assets/<path:path>', serve, {
