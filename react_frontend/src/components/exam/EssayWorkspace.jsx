@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Upload, FileText, CheckCircle2, AlertCircle, RefreshCw, Cpu, Award, BookOpen, AlertTriangle } from 'lucide-react';
 import api from '../../services/api';
+import { useConfirm } from '../../context/ConfirmContext';
 
 export default function EssayWorkspace({ sessionId, descriptiveQuestions = [] }) {
+  const confirm = useConfirm();
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [scanStep, setScanStep] = useState(0);
@@ -79,7 +81,7 @@ export default function EssayWorkspace({ sessionId, descriptiveQuestions = [] })
       <div className="flex justify-between items-center border-b border-slate-700/60 pb-4 mb-6 z-10 shrink-0">
         <div>
           <h3 className="text-sm font-black uppercase tracking-[0.15em] text-indigo-400 flex items-center gap-2">
-            <Cpu size={16} /> Subjective Grader Node
+            <Cpu size={16} /> AI Essay Grader
           </h3>
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">Handwritten Scan & LLM Rubric Evaluation</p>
         </div>
@@ -289,8 +291,12 @@ export default function EssayWorkspace({ sessionId, descriptiveQuestions = [] })
             {/* Resubmit button */}
             <div className="pt-1">
               <button
-                onClick={() => {
-                  if (window.confirm("Resubmitting replaces your current answer script and its grade. Continue?")) {
+                onClick={async () => {
+                  if (await confirm({
+                    title: 'Resubmit your answer?',
+                    message: 'Your current answer script and its grade will be replaced.',
+                    confirmLabel: 'Resubmit',
+                  })) {
                     setEssayData(null);
                     setFile(null);
                   }

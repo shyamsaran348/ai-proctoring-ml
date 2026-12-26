@@ -3,6 +3,7 @@ import { Plus, Play, Archive, Search, Users, Clock, Layers, ShieldCheck } from '
 import api from '../../services/api';
 import CreateExamModal from './CreateExamModal';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 export default function AssessmentVault({ onOpenDesigner }) {
   const [exams, setExams] = useState([]);
@@ -10,12 +11,19 @@ export default function AssessmentVault({ onOpenDesigner }) {
   const [search, setSearch] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const { toast } = useToast();
+  const confirm = useConfirm();
 
   // Exams are closed rather than deleted: deletion would cascade to student sessions and grades.
   const toggleExamStatus = async (exam) => {
     const next = exam.status === 'active' ? 'completed' : 'active';
     const verb = next === 'active' ? 'Reopen' : 'Close';
-    if (!window.confirm(`${verb} "${exam.title}"? ${next === 'completed' ? 'Students will no longer see it.' : 'Students will be able to start it again.'}`)) return;
+    const ok = await confirm({
+      title: `${verb} "${exam.title}"?`,
+      message: next === 'completed' ? 'Students will no longer be able to start it.' : 'Students will be able to start it again.',
+      confirmLabel: `${verb} exam`,
+      danger: next === 'completed',
+    });
+    if (!ok) return;
     try {
       await api.patch(`/contests/${exam.id}/`, { status: next });
       toast.success(`Exam ${next === 'active' ? 'reopened' : 'closed'}.`);
@@ -52,8 +60,8 @@ export default function AssessmentVault({ onOpenDesigner }) {
     <div className="flex flex-col h-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="flex justify-between items-end">
         <div>
-           <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Assessment Vault</h2>
-           <p className="text-slate-500 text-sm font-medium italic">Authorized examination nodes and secure challenges.</p>
+           <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Exams</h2>
+           <p className="text-slate-500 text-sm font-medium italic">Create, open and close exams for your students.</p>
         </div>
         <div className="flex gap-3">
           <button 
@@ -69,7 +77,7 @@ export default function AssessmentVault({ onOpenDesigner }) {
             className="btn-primary flex items-center gap-2 group"
           >
              <Plus size={16} className="group-hover:rotate-90 transition-transform duration-300" />
-             Create New Node
+             Create Exam
           </button>
         </div>
       </div>
@@ -80,7 +88,7 @@ export default function AssessmentVault({ onOpenDesigner }) {
                <Layers size={24} />
             </div>
             <div>
-               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Nodes</p>
+               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Exams</p>
                <p className="text-xl font-black text-slate-900">{exams.length}</p>
             </div>
          </div>
@@ -89,7 +97,7 @@ export default function AssessmentVault({ onOpenDesigner }) {
                <Play size={24} />
             </div>
             <div>
-               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Links</p>
+               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Open Now</p>
                <p className="text-xl font-black text-slate-900">{exams.filter(e => e.status === 'active').length}</p>
             </div>
          </div>
@@ -113,7 +121,7 @@ export default function AssessmentVault({ onOpenDesigner }) {
                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                <input 
                   type="text" 
-                  placeholder="Search assessment nodes..."
+                  placeholder="Search exams..."
                   className="w-full pl-12 pr-4 py-3 bg-slate-50 border-none rounded-2xl text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 transition-all animate-in"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}

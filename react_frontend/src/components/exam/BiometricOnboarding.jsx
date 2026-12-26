@@ -60,7 +60,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
   const handleCaptureFace = async () => {
     setErrorMsg(null);
     setIsProcessing(true);
-    setStatusMsg('Verifying biometric identity...');
+    setStatusMsg('Checking your face against your registered photo...');
     
     const base64Image = captureFrame();
     if (!base64Image) {
@@ -78,7 +78,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
       
       if (res.data.verified) {
          setStep(3);
-         setStatusMsg('Biometric Identity Validation Complete.');
+         setStatusMsg('Face verified.');
          setTimeout(() => {
             onVerified();
          }, 1500);
@@ -97,7 +97,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
   const handleCaptureID = async () => {
     setErrorMsg(null);
     setIsProcessing(true);
-    setStatusMsg('Scanning ID Card artifacts...');
+    setStatusMsg('Checking your ID card...');
     
     const base64Image = captureFrame();
     if (!base64Image) return setIsProcessing(false);
@@ -111,7 +111,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
       
       if (res.data.verified) {
          setStep(3);
-         setStatusMsg('Multi-Factor Identity Validation Complete.');
+         setStatusMsg('Identity verified.');
          setTimeout(() => {
             onVerified();
          }, 1500);
@@ -135,7 +135,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
           <div className="bg-gradient-to-br from-indigo-900 to-indigo-700 text-white p-10 md:w-1/3 flex flex-col">
              <div className="mb-auto">
                 <ShieldCheck size={48} className="mb-6 text-indigo-300" />
-                <h2 className="text-3xl font-extrabold mb-4">Biometric Enrollment</h2>
+                <h2 className="text-3xl font-extrabold mb-4">Identity Check</h2>
                 <p className="text-indigo-100 font-medium leading-relaxed mb-6">
                    To ensure exam integrity, DevProctor requires a live multi-factor confirmation.
                 </p>
@@ -210,7 +210,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
 
              {step === 3 && (
                 <div className="text-emerald-600 font-extrabold flex items-center animate-pulse text-lg">
-                   <CheckCircle className="mr-2" size={24} /> Redirecting to Arena...
+                   <CheckCircle className="mr-2" size={24} /> Opening your exam...
                 </div>
              )}
           </div>

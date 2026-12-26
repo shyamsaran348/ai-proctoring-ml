@@ -25,10 +25,10 @@ export default function ExamAIBriefing({ riskData, connected }) {
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
           <Cpu size={18} className="text-indigo-600" /> 
-          Neural Intelligence Briefing
+          Proctoring Status
         </h3>
         <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-tighter border ${connected ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 'text-red-600 bg-red-50 border-red-100'}`}>
-          {connected ? 'Syncing Live' : 'Link Severed'}
+          {connected ? 'Live' : 'Disconnected'}
         </div>
       </div>
 
@@ -57,7 +57,7 @@ export default function ExamAIBriefing({ riskData, connected }) {
           <div className="flex items-center gap-3">
             <AlertCircle size={20} />
             <div>
-              <div className="text-[10px] font-black uppercase opacity-80 leading-none mb-1">Violation Protocol Triggered</div>
+              <div className="text-[10px] font-black uppercase opacity-80 leading-none mb-1">Violation Detected</div>
               <div className="font-bold text-sm leading-tight uppercase">{violation.replace(/_/g, ' ')}</div>
             </div>
           </div>

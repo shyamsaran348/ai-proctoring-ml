@@ -67,14 +67,14 @@ export default function LiveAlertStream({ onDeepDive }) {
               {connectionStatus === 'connecting' && <Cpu size={24} className="animate-spin text-amber-600" />}
               {connectionStatus === 'disconnected' && <ShieldAlert size={24} className="text-red-600" />}
               <h2 className="text-lg font-black uppercase tracking-widest leading-none">
-                 {connectionStatus === 'live' ? 'Global Fusion Core: Live' : 
-                  connectionStatus === 'connecting' ? 'Synchronizing...' : 
+                 {connectionStatus === 'live' ? 'Live Alerts' : 
+                  connectionStatus === 'connecting' ? 'Connecting...' : 
                   'Connection Lost'}
               </h2>
            </div>
            
            <div className="flex items-center space-x-2 text-[10px] font-black uppercase tracking-widest opacity-60">
-              <span>Security Stream</span>
+              <span>Real-time</span>
            </div>
        </div>
 
@@ -83,8 +83,8 @@ export default function LiveAlertStream({ onDeepDive }) {
           {alerts.length === 0 ? (
              <div className="h-full flex flex-col items-center justify-center text-slate-300 opacity-60">
                  <ShieldAlert size={64} className="mb-4" />
-                 <p className="font-black uppercase tracking-widest">No Sector Anomalies</p>
-                 <p className="text-xs italic mt-2">All examination nodes are stabilized.</p>
+                 <p className="font-black uppercase tracking-widest">No Alerts</p>
+                 <p className="text-xs italic mt-2">Nothing needs your attention right now.</p>
              </div>
           ) : (
              alerts.map((alert, idx) => (

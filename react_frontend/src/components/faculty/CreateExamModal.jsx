@@ -64,7 +64,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
         return prev.filter(x => x !== id);
       } else {
         if (prev.length >= 3) {
-          toast.warn("Sentinel Rule: An examination node can assign a maximum of 3 problems.");
+          toast.warn("An exam can have at most 3 coding problems.");
           return prev;
         }
         return [...prev, id];
@@ -122,12 +122,12 @@ export default function CreateExamModal({ onClose, onCreated }) {
         });
       }
 
-      toast.success("Examination Node Deployed successfully!");
+      toast.success("Exam created.");
       onCreated();
       onClose();
     } catch (err) {
       const data = err.response?.data;
-      setError(data?.error || data?.detail || (data && typeof data === 'object' ? JSON.stringify(data) : null) || "Deployment failed.");
+      setError(data?.error || data?.detail || (data && typeof data === 'object' ? JSON.stringify(data) : null) || "Could not create the exam.");
     } finally {
       setIsSaving(false);
     }
@@ -145,7 +145,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
               <Layers size={24} />
             </div>
             <div>
-              <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">Deploy Examination Node</h2>
+              <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">Create Exam</h2>
               <p className="text-xs font-semibold text-slate-400 italic">Provision secure assessments, select problems, and register candidates.</p>
             </div>
           </div>
@@ -172,7 +172,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
               {/* Core Details */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Exam Node Title</label>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Exam Title</label>
                   <input
                     type="text"
                     required
@@ -216,13 +216,13 @@ export default function CreateExamModal({ onClose, onCreated }) {
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Node Type</label>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Exam Type</label>
                   <select
                     value={contestType}
                     onChange={(e) => setContestType(e.target.value)}
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none font-bold text-indigo-600"
                   >
-                    <option value="coding">Coding Protocol Only</option>
+                    <option value="coding">Coding Only</option>
                     <option value="mcq">Multiple Choice Quiz Only</option>
                     <option value="hybrid">Hybrid (Coding + MCQ)</option>
                   </select>
@@ -310,7 +310,7 @@ export default function CreateExamModal({ onClose, onCreated }) {
                   className="px-8 py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-900 transition-all shadow-lg shadow-indigo-100 flex items-center gap-3 active:scale-95 disabled:opacity-50"
                 >
                   <Save size={16} />
-                  {isSaving ? 'Deploying Node...' : 'Deploy Node'}
+                  {isSaving ? 'Creating...' : 'Create Exam'}
                 </button>
               </div>
             </form>

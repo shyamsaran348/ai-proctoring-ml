@@ -60,7 +60,7 @@ export default function Login() {
               }`}
               onClick={() => setIsFaculty(false)}
             >
-              Examinee
+              Student
             </button>
             <button
               type="button"
@@ -69,7 +69,7 @@ export default function Login() {
               }`}
               onClick={() => setIsFaculty(true)}
             >
-              Proctor
+              Faculty
             </button>
           </div>
 
@@ -94,7 +94,7 @@ export default function Login() {
                   required
                   autoFocus
                   className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-colors"
-                  placeholder="Enter your credential"
+                  placeholder="Username or email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />

@@ -44,7 +44,7 @@ export default function CommandCenter() {
   const stats = [
     { label: 'Active Sessions', value: liveStats.active_sessions, icon: Activity, color: 'text-indigo-600', bg: 'bg-indigo-50' },
     { label: 'Verified Students', value: liveStats.verified_students, icon: UserCheck, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: 'Anomalies (24h)', value: liveStats.recent_anomalies, icon: FileWarning, color: 'text-rose-600', bg: 'bg-rose-50' },
+    { label: 'Violations (24h)', value: liveStats.recent_anomalies, icon: FileWarning, color: 'text-rose-600', bg: 'bg-rose-50' },
   ];
 
   const renderContent = () => {
@@ -56,7 +56,7 @@ export default function CommandCenter() {
                <div className="flex items-center justify-between mb-2">
                   <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
                      <Activity size={14} className={isStatsSyncing ? 'animate-pulse text-indigo-600' : ''} />
-                     Live Telemetry {isStatsSyncing && <span className="text-[10px] lowercase font-medium text-slate-300 italic opacity-50">Syncing...</span>}
+                     Overview {isStatsSyncing && <span className="text-[10px] lowercase font-medium text-slate-300 italic opacity-50">Syncing...</span>}
                   </h3>
                </div>
                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -101,21 +101,21 @@ export default function CommandCenter() {
                <Radar size={28} />
             </div>
             <div>
-               <h1 className="text-xl font-black tracking-tighter text-slate-900 uppercase italic">Sentinel</h1>
-               <p className="text-[8px] font-black text-indigo-600 uppercase tracking-widest text-center bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">Faculty Core</p>
+               <h1 className="text-xl font-black tracking-tighter text-slate-900 uppercase italic">DevProctor</h1>
+               <p className="text-[8px] font-black text-indigo-600 uppercase tracking-widest text-center bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">Faculty</p>
             </div>
          </div>
 
          <nav className="flex-1 space-y-2">
             <NavItem 
                icon={LayoutDashboard} 
-               label="Live Overwatch" 
+               label="Live Monitoring" 
                active={activeTab === 'overwatch'} 
                onClick={() => setActiveTab('overwatch')} 
             />
             <NavItem 
                icon={BookOpen} 
-               label="Assessment Vault" 
+               label="Exams" 
                active={activeTab === 'assessments'} 
                onClick={() => setActiveTab('assessments')} 
             />
@@ -131,17 +131,17 @@ export default function CommandCenter() {
          <div className="mt-auto pt-8 border-t border-slate-100">
             <div className="bg-slate-50 rounded-3xl p-4 flex items-center gap-4 mb-6 group cursor-pointer hover:bg-slate-100 transition-colors">
                <div className="w-10 h-10 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                  <img src={`https://ui-avatars.com/api/?name=${user?.username || 'Professor'}&background=0f172a&color=fff`} alt="Avatar" />
+                  {/* Initials drawn locally: an external avatar service would receive the username. */}
+                  <div aria-hidden="true" className="w-full h-full bg-slate-900 text-white flex items-center justify-center text-sm font-black uppercase">{(user?.username || '?').slice(0, 1)}</div>
                </div>
                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-black text-slate-900 uppercase truncate">{user?.username || 'Admin Faculty'}</p>
-                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Level 1 Proctor</p>
+                  <p className="text-xs font-black text-slate-900 uppercase truncate">{user?.username || 'Faculty'}</p>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Faculty</p>
                </div>
-               <button onClick={logout} className="p-1 hover:text-rose-500 transition-colors">
+               <button onClick={logout} title="Log out" aria-label="Log out" className="p-1 hover:text-rose-500 transition-colors">
                   <LogOut size={16} />
                </button>
             </div>
-            <p className="text-[8px] font-black text-slate-300 uppercase tracking-widest text-center opacity-50 font-mono">Build v2.4.0-Stable // Fusion-8</p>
          </div>
       </aside>
 

@@ -94,7 +94,7 @@ export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
         });
       } catch (err) {
         if (cancelled) return;
-        console.warn("Sentinel heartbeat skipped:", err.message);
+        console.warn("Frame upload failed:", err.message);
         consecutiveFailures.current += 1;
         if (consecutiveFailures.current >= 3) {
           setNetworkWarning(true);
@@ -139,7 +139,7 @@ export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
         if (cancelled) return;
         setStreamActive(false);
         setMicActive(false);
-        onErrorRef.current?.('Media access denied. Sentinel requires both Camera and Microphone for enforcement.');
+        onErrorRef.current?.('Camera or microphone blocked. Allow access to both in your browser to continue.');
       }
     };
 
@@ -161,7 +161,7 @@ export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
           <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 bg-gray-900 z-10 text-center px-4">
              <CameraOff size={48} className="mb-4 text-gray-600 animate-pulse" />
              <span className="text-xs font-black uppercase tracking-widest leading-loose">
-                Initializing Secure Sentinel <br/> Biometric & Acoustic Link
+                Starting camera <br/> and microphone
              </span>
           </div>
        )}

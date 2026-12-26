@@ -133,7 +133,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
           {currentStep === 0 && (
             <div className="flex-1 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <h3 className="text-2xl font-black text-slate-900 mb-4">Checking Connection</h3>
-              <p className="text-slate-500 mb-8 font-medium italic">Ensuring a stable uplink to the proctoring servers...</p>
+              <p className="text-slate-500 mb-8 font-medium italic">Checking your connection to the proctoring server...</p>
               
               <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 mb-8">
                 <div className="flex items-center justify-between">
@@ -169,8 +169,8 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
 
           {currentStep === 1 && (
             <div className="flex-1 animate-in fade-in slide-in-from-right-4 duration-500">
-              <h3 className="text-2xl font-black text-slate-900 mb-4">Hardware Validation</h3>
-              <p className="text-slate-500 mb-8 font-medium">Verify your audio and visual peripherals are active.</p>
+              <h3 className="text-2xl font-black text-slate-900 mb-4">Camera & Microphone</h3>
+              <p className="text-slate-500 mb-8 font-medium">Make sure your camera and microphone are working.</p>
               
               <div className="space-y-4 mb-8">
                 <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
@@ -183,7 +183,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                 <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
                   <div className="flex items-center gap-3">
                     <Mic size={20} className="text-slate-600" />
-                    <span className="font-bold text-slate-800">Microphone Array</span>
+                    <span className="font-bold text-slate-800">Microphone</span>
                   </div>
                   {checks.mic.status === 'success' ? <CheckCircle className="text-emerald-500" /> : <div className="w-5 h-5 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin"></div>}
                 </div>
@@ -222,7 +222,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
 
           {currentStep === 2 && (
             <div className="flex-1 animate-in fade-in zoom-in-95 duration-500">
-              <h3 className="text-2xl font-black text-slate-900 mb-6">Examination Protocol</h3>
+              <h3 className="text-2xl font-black text-slate-900 mb-6">Exam Rules</h3>
               
               <div className="bg-indigo-50 p-6 rounded-2xl border border-indigo-100 mb-8">
                 <ul className="space-y-4">
@@ -252,7 +252,7 @@ export default function PreFlightCheck({ sessionId, onVerified }) {
                 disabled={!agreed}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-all shadow-lg mt-auto disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Begin Biometric Match <ChevronRight size={20} />
+                Verify My Identity <ChevronRight size={20} />
               </button>
             </div>
           )}

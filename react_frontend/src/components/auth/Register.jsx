@@ -56,7 +56,7 @@ export default function Register() {
     }
 
     if (!isFaculty && !photo) {
-      setError("Student registration requires a reference photo for Biometric MFA.");
+      setError("Students need a reference photo. It is used to confirm your identity at the start of each exam.");
       return;
     }
 
@@ -96,10 +96,10 @@ export default function Register() {
             <UserPlus size={32} />
           </div>
           <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">
-            Sentinel Enrollment
+            Create Your Account
           </h2>
           <p className="mt-2 text-sm text-gray-600 font-medium uppercase tracking-wider">
-            Identity Persistence Protocol
+            DevProctor
           </p>
         </div>
 
@@ -112,7 +112,7 @@ export default function Register() {
               }`}
               onClick={() => setIsFaculty(false)}
             >
-              Examinee
+              Student
             </button>
             <button
               type="button"
@@ -121,7 +121,7 @@ export default function Register() {
               }`}
               onClick={() => setIsFaculty(true)}
             >
-              Proctor
+              Faculty
             </button>
           </div>
 
@@ -226,7 +226,7 @@ export default function Register() {
 
             {!isFaculty && (
               <div className="pt-2">
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Identity Capture (MFA Reference)</label>
+                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Reference Photo</label>
                 <div 
                   onClick={() => fileInputRef.current.click()}
                   className={`relative cursor-pointer border-2 border-dashed rounded-3xl p-8 transition-all flex flex-col items-center justify-center gap-3 ${
@@ -245,7 +245,7 @@ export default function Register() {
                       <img src={photoPreview} alt="Reference" className="h-24 w-24 rounded-2xl object-cover shadow-lg border-2 border-white" />
                       <div className="flex items-center gap-1 text-emerald-600">
                         <CheckCircle2 size={16} />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Ground Truth Captured</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest">Photo Added</span>
                       </div>
                     </>
                   ) : (
@@ -253,7 +253,7 @@ export default function Register() {
                       <div className="p-4 bg-white rounded-2xl shadow-sm text-slate-400">
                         <Camera size={28} />
                       </div>
-                      <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Upload Portrait</p>
+                      <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Upload Photo</p>
                     </>
                   )}
                 </div>

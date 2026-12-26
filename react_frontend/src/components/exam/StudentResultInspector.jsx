@@ -112,7 +112,7 @@ export default function StudentResultInspector({ contestId, studentId, onClose }
               : 'border-transparent text-slate-400 hover:text-white'
             }`}
           >
-            Coding Submissions Matrix
+            Coding Submissions
           </button>
         </div>
 

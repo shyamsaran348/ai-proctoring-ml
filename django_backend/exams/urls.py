@@ -34,7 +34,6 @@ urlpatterns = [
 
     path('faculty/', views.faculty_dashboard, name='faculty_dashboard'),
     path('sessions/<session_id>/submit_mcqs/', views.ExamSessionViewSet.as_view({'post': 'submit_mcqs'}), name='api_session_submit_mcqs'),
-    path('test-verification/', views.test_verification, name='test_verification'),
     path('dashboard_stats/', views.dashboard_stats, name='dashboard_stats'),
     path('proctoring_pulse/', views.proctoring_pulse, name='proctoring_pulse'),
     path('auth/session-check/', views.AuthSessionCheckView.as_view(), name='api_session_check'),

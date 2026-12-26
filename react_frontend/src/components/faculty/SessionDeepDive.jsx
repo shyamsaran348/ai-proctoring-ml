@@ -97,9 +97,9 @@ export default function SessionDeepDive({ sessionId, onClose }) {
   const sendCommand = async (command) => {
     try {
       await api.post(`/sessions/${sessionId}/send_command/`, { command });
-      toast.success(`${command} signal broadcasted to Sentinel node.`);
+      toast.success(`${command} sent to the student.`);
     } catch {
-      toast.error("Command broadcast failure - Check proctoring node connectivity.");
+      toast.error("Could not send the command. Check your connection and try again.");
     }
   };
 
@@ -458,7 +458,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                               disabled={isSavingEssay}
                               className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-800 transition-all shadow-lg shadow-slate-100 flex items-center justify-center gap-2 active:scale-95"
                            >
-                              {isSavingEssay ? 'Synchronizing Grader...' : 'Save Modified Grading & Rubrics'}
+                              {isSavingEssay ? 'Saving...' : 'Save Grade & Rubric'}
                            </button>
                         </div>
 
@@ -544,7 +544,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                           </div>
                           <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
                              <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-2">
-                                <MapPin size={12} /> Sector Node
+                                <MapPin size={12} /> Session
                              </h4>
                              <p className="text-lg font-black text-slate-900 uppercase">A1-Global</p>
                           </div>
@@ -650,7 +650,7 @@ export default function SessionDeepDive({ sessionId, onClose }) {
                                    </div>
                                    <div className="space-y-2">
                                       <div className="flex justify-between items-end">
-                                         <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Presence Integrity (UC3)</span>
+                                         <span className="text-[10px] font-black uppercase text-slate-400 leading-none">Presence (UC3)</span>
                                          <span className="text-xs font-black text-rose-400">
                                             { pct(latestMeta.uc3_presence).toFixed(0) }%
                                          </span>

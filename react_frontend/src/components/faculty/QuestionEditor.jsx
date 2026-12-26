@@ -87,10 +87,10 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
                    </div>
                    <div>
                       <h2 className="text-xl font-black text-slate-900 uppercase tracking-tight">
-                         {isNew ? 'Initialize New Neural Node' : 'Recalibrate Existing Node'}
+                         {isNew ? 'New Question' : 'Edit Question'}
                       </h2>
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mt-1">
-                         Type: {type === 'coding' ? 'Coding Logic Stream' : 'MCQ Artifact'}
+                         Type: {type === 'coding' ? 'Coding problem' : 'Multiple choice'}
                       </p>
                    </div>
                 </div>
@@ -104,7 +104,7 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
                    <>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                          <div className="md:col-span-2 space-y-1.5">
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Node Title</label>
+                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Title</label>
                             <input 
                                name="title" value={formData.title} onChange={handleChange} required
                                className="w-full bg-slate-50 border-none rounded-2xl p-4 text-xs font-black uppercase tracking-widest focus:ring-2 focus:ring-indigo-500/20 transition-all font-mono"
@@ -129,7 +129,7 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
                          <textarea 
                             name="problem_statement" value={formData.problem_statement} onChange={handleChange} required
                             className="w-full bg-slate-50 border-none rounded-3xl p-6 text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 transition-all min-h-[160px] leading-relaxed"
-                            placeholder="Define the logical objective of this node..."
+                            placeholder="Describe the problem..."
                          />
                       </div>
 
@@ -157,12 +157,12 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
                          <textarea 
                             name="question_text" value={formData.question_text} onChange={handleChange} required
                             className="w-full bg-slate-50 border-none rounded-3xl p-6 text-sm font-medium focus:ring-2 focus:ring-emerald-500/20 transition-all min-h-[120px] leading-relaxed"
-                            placeholder="Input the inquiry for this node..."
+                            placeholder="Enter the question..."
                          />
                       </div>
 
                       <div className="space-y-4">
-                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Artifact Option Branches</label>
+                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Answer Option Branches</label>
                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {formData.options.map((opt, i) => (
                                <div key={i} className={`flex items-center gap-4 p-4 rounded-2xl border-2 transition-all ${
@@ -209,7 +209,7 @@ export default function QuestionEditor({ type, question, onClose, onSave }) {
                       }`}
                    >
                       {isLoading ? 'Injecting Data...' : (
-                         <> <Save size={16} /> Synchronize to Bank </>
+                         <> <Save size={16} /> Save Question </>
                       )}
                    </button>
                 </div>

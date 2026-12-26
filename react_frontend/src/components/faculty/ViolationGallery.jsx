@@ -24,7 +24,7 @@ export default function ViolationGallery({ onDeepDive }) {
      return (
         <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-20 animate-pulse">
            <Activity size={48} className="mb-4 animate-spin text-indigo-500" />
-           <p className="font-black uppercase tracking-widest">Scanning Artifact Database...</p>
+           <p className="font-black uppercase tracking-widest">Loading evidence...</p>
         </div>
      );
   }
@@ -39,11 +39,11 @@ export default function ViolationGallery({ onDeepDive }) {
              <div className="p-2 bg-slate-900 rounded-xl text-white">
                 <FileWarning size={20} />
              </div>
-             <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest leading-none">Violation Artifact Vault</h2>
+             <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest leading-none">Violation Evidence</h2>
           </div>
           <div className="flex items-center gap-2">
              <span className="bg-slate-100 text-slate-500 text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border border-slate-200">
-                {records.length} Logs Archived
+                {records.length} Records
              </span>
           </div>
        </div>
@@ -65,11 +65,11 @@ export default function ViolationGallery({ onDeepDive }) {
                              <div className="flex items-center gap-2 mb-1">
                                 <AlertCircle size={14} className="text-rose-500" />
                                 <h4 className="font-black text-slate-900 uppercase tracking-tight line-clamp-1 group-hover:text-indigo-600 transition-colors">
-                                   {record.violation_type?.replace(/_/g, ' ') || 'Unknown Anomaly'}
+                                   {record.violation_type?.replace(/_/g, ' ') || 'Unknown violation'}
                                 </h4>
                              </div>
                              <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
-                                Target: <span className="text-slate-800">{record.student_name}</span>
+                                Student: <span className="text-slate-800">{record.student_name}</span>
                              </p>
                           </div>
                           <div className={`px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest border-2 shadow-sm ${
@@ -89,7 +89,7 @@ export default function ViolationGallery({ onDeepDive }) {
                           <div className="mt-auto relative rounded-[24px] overflow-hidden border border-slate-100 bg-slate-900 group/image aspect-video">
                              <img 
                                 src={record.snapshot_url.startsWith('http') ? record.snapshot_url : `${BASE_URL}${record.snapshot_url}`} 
-                                alt="Violation Artifact" 
+                                alt="Violation evidence frame" 
                                 className="w-full h-full object-cover opacity-80 group-hover/image:opacity-100 group-hover/image:scale-105 transition-all duration-700"
                                 onError={(e) => { e.target.style.display = 'none'; }}
                              />
