@@ -31,6 +31,7 @@ import os
 import sys
 import threading
 from django.utils import timezone
+from django.db import IntegrityError, models, transaction
 
 
 
@@ -1067,17 +1068,24 @@ class ContestViewSet(viewsets.ModelViewSet):
                 'completed': True
             }, status=status.HTTP_400_BAD_REQUEST)
             
-        # Get or create active session
-        session, created = ExamSession.objects.get_or_create(
-            contest=contest,
-            student=user,
-            status='active',
-            defaults={
-                'session_id': str(uuid.uuid4()),
-                'time_remaining': contest.duration_minutes * 60,
-                'problem': contest.problems.all().first()
-            }
-        )
+        # Resume the in-progress attempt, or start one. The database allows only one active
+        # session per student and exam, so a concurrent start loses the race with an
+        # IntegrityError and resumes the session the other request created.
+        active = ExamSession.objects.filter(contest=contest, student=user, status='active').order_by('start_time', 'id')
+        session = active.first()
+        if session is None:
+            try:
+                with transaction.atomic():
+                    session = ExamSession.objects.create(
+                        contest=contest,
+                        student=user,
+                        status='active',
+                        session_id=str(uuid.uuid4()),
+                        time_remaining=contest.duration_minutes * 60,
+                        problem=contest.problems.all().first(),
+                    )
+            except IntegrityError:
+                session = active.first()
         
         VERIFICATION_STATUS[session.session_id] = 'pending_frontend'
         
@@ -1122,7 +1130,11 @@ class ContestViewSet(viewsets.ModelViewSet):
         if not user:
             return Response({'error': f'Student "{student_id}" not found'}, status=status.HTTP_404_NOT_FOUND)
             
-        session = ExamSession.objects.filter(contest=contest, student=user).first()
+        # Prefer the in-progress attempt, then the most recent one.
+        session = (ExamSession.objects.filter(contest=contest, student=user)
+                   .exclude(status='expired')
+                   .order_by(models.Case(models.When(status='active', then=0), default=1), '-start_time')
+                   .first())
         if not session:
             return Response({'error': 'No session found for this student and contest.'}, status=status.HTTP_404_NOT_FOUND)
             
