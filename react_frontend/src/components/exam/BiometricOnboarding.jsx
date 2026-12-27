@@ -2,6 +2,8 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Camera, CheckCircle, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { apiForm } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { Alert, Button, Spinner } from '../ui';
+import StepFrame from './StepFrame';
 
 export default function BiometricOnboarding({ sessionId, onVerified }) {
   const { user } = useAuth();
@@ -11,7 +13,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
   
   const [streamActive, setStreamActive] = useState(false);
   const [step, setStep] = useState(1); // 1 = Face, 2 = ID Card, 3 = Complete
-  const [statusMsg, setStatusMsg] = useState('Position your face in the center of the frame.');
+  const [statusMsg, setStatusMsg] = useState('Centre your face in the oval, in good light.');
   const [errorMsg, setErrorMsg] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -30,7 +32,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
           setStreamActive(true);
         }
       } catch {
-        setErrorMsg('Camera access denied or unavailable. Please check permissions.');
+        setErrorMsg('The camera is blocked or unavailable. Allow camera access in your browser, then reload.');
       }
     };
     startCamera();
@@ -60,11 +62,11 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
   const handleCaptureFace = async () => {
     setErrorMsg(null);
     setIsProcessing(true);
-    setStatusMsg('Checking your face against your registered photo...');
+    setStatusMsg('Comparing with your registered photo…');
     
     const base64Image = captureFrame();
     if (!base64Image) {
-       setErrorMsg("Failed to capture image. Is the camera active?");
+       setErrorMsg("No photo could be taken. Is the camera on?");
        setIsProcessing(false);
        return;
     }
@@ -87,7 +89,7 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
          setStatusMsg('Position your face clearly.');
       }
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || 'Server error during verification.');
+      setErrorMsg(err.response?.data?.error || 'Verification failed because of a server problem. Try again.');
       setStatusMsg('Position your face clearly.');
     } finally {
       setIsProcessing(false);
@@ -128,93 +130,41 @@ export default function BiometricOnboarding({ sessionId, onVerified }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-gray-900/95 backdrop-blur-md flex justify-center items-center z-50 px-4">
-       <div className="bg-white rounded-3xl overflow-hidden shadow-2xl max-w-4xl w-full flex flex-col md:flex-row border border-gray-700">
-          
-          {/* Left specific info panel */}
-          <div className="bg-gradient-to-br from-indigo-900 to-indigo-700 text-white p-10 md:w-1/3 flex flex-col">
-             <div className="mb-auto">
-                <ShieldCheck size={48} className="mb-6 text-indigo-300" />
-                <h2 className="text-3xl font-extrabold mb-4">Identity Check</h2>
-                <p className="text-indigo-100 font-medium leading-relaxed mb-6">
-                   To ensure exam integrity, DevProctor requires a live multi-factor confirmation.
-                </p>
-                <ul className="space-y-4 text-sm mt-8">
-                   <li className="flex items-center text-emerald-400 font-bold">
-                      <CheckCircle size={18} className="mr-3" /> Identity Verification
-                   </li>
-                </ul>
-             </div>
+    <StepFrame step={4} title="Confirm your identity"
+      description="Look at the camera. Your face is compared with the photo you registered.">
+      <div className="relative aspect-video w-full overflow-hidden rounded-md border border-stone-200 bg-stone-900">
+        <video ref={videoRef} autoPlay playsInline muted
+          className={`h-full w-full object-cover ${streamActive ? 'opacity-100' : 'opacity-0'}`} />
+        {!streamActive && (
+          <div className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] text-stone-300">
+            <Spinner size={16} className="text-stone-400" /> Starting camera…
           </div>
+        )}
+        {streamActive && step === 1 && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-6 left-1/2 aspect-[3/4] -translate-x-1/2 rounded-[50%] border-2 border-dashed border-white/60" />
+        )}
+        {streamActive && step === 2 && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-10 rounded-md border-2 border-dashed border-white/60" />
+        )}
+      </div>
+      <canvas ref={canvasRef} className="hidden" />
 
-          {/* Right dynamic camera panel */}
-          <div className="p-8 md:w-2/3 bg-gray-50 flex flex-col items-center">
-             
-             <div className="relative rounded-2xl overflow-hidden bg-black shadow-inner aspect-video w-full max-w-lg mb-6 border-4 border-gray-200">
-                <video 
-                   ref={videoRef} 
-                   autoPlay 
-                   playsInline 
-                   muted 
-                   className={`w-full h-full object-cover ${streamActive ? 'opacity-100' : 'opacity-0'}`} 
-                />
-                {!streamActive && (
-                   <div className="absolute inset-0 flex items-center justify-center text-gray-500">
-                      Loading Camera...
-                   </div>
-                )}
-                
-                {/* Visual Guides overlay based on step */}
-                {streamActive && step === 1 && (
-                   <div className="absolute inset-x-0 inset-y-8 border-2 border-indigo-400 border-dashed rounded-[100px] pointer-events-none opacity-60 mx-16"></div>
-                )}
-                {streamActive && step === 2 && (
-                   <div className="absolute inset-0 border-2 border-emerald-400 border-dashed m-12 pointer-events-none opacity-60 flex items-center justify-center">
-                      <span className="text-emerald-400/80 font-bold tracking-widest uppercase">Align ID Here</span>
-                   </div>
-                )}
-             </div>
+      {errorMsg && <Alert icon={AlertTriangle} className="mt-4">{errorMsg}</Alert>}
 
-             <canvas ref={canvasRef} className="hidden" />
-
-             {errorMsg && (
-                <div className="w-full max-w-lg mb-4 bg-red-100 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-start text-sm font-medium">
-                   <AlertTriangle className="shrink-0 mr-3 mt-0.5" size={18} />
-                   {errorMsg}
-                </div>
-             )}
-
-             <p className="text-gray-700 font-semibold mb-6 text-center">{statusMsg}</p>
-
-             {step === 1 && (
-                <button 
-                  onClick={handleCaptureFace} 
-                  disabled={!streamActive || isProcessing}
-                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold flex items-center shadow-lg transition-all"
-                >
-                   <Camera size={20} className="mr-3" />
-                   {isProcessing ? 'Analyzing Core Metrics...' : 'Capture & Verify Face'}
-                </button>
-             )}
-
-             {step === 2 && (
-                <button 
-                  onClick={handleCaptureID} 
-                  disabled={!streamActive || isProcessing}
-                  className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold flex items-center shadow-lg transition-all"
-                >
-                   <ShieldCheck size={20} className="mr-3" />
-                   {isProcessing ? 'Processing ID Entropy...' : 'Scan Official ID'}
-                </button>
-             )}
-
-             {step === 3 && (
-                <div className="text-emerald-600 font-extrabold flex items-center animate-pulse text-lg">
-                   <CheckCircle className="mr-2" size={24} /> Opening your exam...
-                </div>
-             )}
-          </div>
-       </div>
-    </div>
+      {step === 3 ? (
+        <p className="mt-5 flex items-center justify-center gap-2 text-sm font-medium text-green-800">
+          <CheckCircle size={18} aria-hidden="true" /> Identity confirmed. Opening your exam…
+        </p>
+      ) : (
+        <>
+          <p className="mt-4 text-center text-[13px] text-stone-600">{statusMsg}</p>
+          <Button size="lg" className="mt-4 w-full" icon={step === 1 ? Camera : ShieldCheck}
+            loading={isProcessing} disabled={!streamActive}
+            onClick={step === 1 ? handleCaptureFace : handleCaptureID}>
+            {isProcessing ? 'Checking…' : step === 1 ? 'Take photo and verify' : 'Scan ID card'}
+          </Button>
+        </>
+      )}
+    </StepFrame>
   );
 }

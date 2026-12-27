@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ConfirmProvider } from './context/ConfirmContext';
+import { PageLoader } from './components/ui';
 
 // Pages
 import Login from './components/auth/Login';
@@ -16,7 +17,7 @@ const PrivateRoute = ({ children, requireFaculty }) => {
   const { user, loading } = useAuth();
   
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen bg-gray-50">Loading Secure Environment...</div>;
+    return <div className="min-h-screen bg-stone-50 pt-[20vh]"><PageLoader /></div>;
   }
   
   if (!user) {
@@ -37,7 +38,7 @@ const PrivateRoute = ({ children, requireFaculty }) => {
 const RootRedirect = () => {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen bg-gray-50 font-semibold text-slate-500">Loading Secure Environment...</div>;
+    return <div className="min-h-screen bg-stone-50 pt-[20vh]"><PageLoader /></div>;
   }
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to={user.role === 'faculty' ? '/faculty' : '/dashboard'} replace />;

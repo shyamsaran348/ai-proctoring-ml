@@ -1,377 +1,230 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Search, 
-  Plus, 
-  Trash2, 
-  ArrowRight, 
-  GripVertical,
-  Clock,
-  Layers,
-  Zap,
-  Save,
-  CheckCircle,
-  Database,
-  UploadCloud,
-  FileText
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, Code, ListChecks, Plus, Search, Sparkles, X } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { Badge, Button, Card, EmptyState, IconButton, Input, Modal, Segmented, Spinner } from '../ui';
+import { cx } from '../ui/format';
+import McqGenerator from './McqGenerator';
+
+const move = (list, index, delta) => {
+  const next = [...list];
+  const target = index + delta;
+  if (target < 0 || target >= next.length) return list;
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+};
+
+function SelectedRow({ index, kind, title, meta, onUp, onDown, onRemove, first, last }) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <span className="w-6 shrink-0 text-sm text-stone-500 tabular">{index}.</span>
+      {kind === 'code'
+        ? <Code size={16} className="shrink-0 text-stone-400" aria-label="Coding problem" />
+        : <ListChecks size={16} className="shrink-0 text-stone-400" aria-label="Multiple choice" />}
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-1 text-sm text-stone-900">{title}</p>
+        <p className="text-xs text-stone-500">{meta}</p>
+      </div>
+      <div className="flex shrink-0">
+        <IconButton icon={ArrowUp} size={14} label="Move up" onClick={onUp} disabled={first} />
+        <IconButton icon={ArrowDown} size={14} label="Move down" onClick={onDown} disabled={last} />
+        <IconButton icon={X} size={14} label="Remove from exam" onClick={onRemove} className="hover:bg-red-50 hover:text-red-700" />
+      </div>
+    </li>
+  );
+}
 
 export default function ExamDesigner({ contestId, onClose }) {
+  const { toast } = useToast();
+  const [contest, setContest] = useState(null);
   const [available, setAvailable] = useState({ problems: [], mcqs: [] });
   const [selected, setSelected] = useState({ problems: [], mcqs: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadSuccess, setUploadSuccess] = useState(false);
-  const [uploadResult, setUploadResult] = useState(null); // { source, count, warning }
+  const [dirty, setDirty] = useState(false);
+  const [view, setView] = useState('structure'); // structure | generate
+  const [bankTab, setBankTab] = useState('mcq');
   const [bankSearch, setBankSearch] = useState('');
-  const matchesSearch = (text) => (text || '').toLowerCase().includes(bankSearch.trim().toLowerCase());
-  const { toast } = useToast();
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    
-    setUploading(true);
-    setUploadSuccess(false);
-    
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    try {
-      const res = await api.post(`/contests/${contestId}/generate_mcqs/`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-      if (res.data.success) {
-        setUploadSuccess(true);
-        setUploadResult({ source: res.data.source, count: res.data.questions?.length || 0, warning: res.data.warning });
-        if (res.data.source === 'gemini') {
-          toast.success(`Gemini generated ${res.data.questions.length} questions from the document.`);
-        } else {
-          toast.warn(res.data.warning || 'Template questions added (not AI-generated).', 7000);
-        }
-        await fetchStructure();
-      } else {
-        toast.error("Syllabus parsing failed: " + (res.data.error || "Unknown error"));
-      }
-    } catch (err) {
-      toast.error("AI Synthesis error: " + (err.response?.data?.error || err.message));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (contestId) fetchStructure();
-  }, [contestId]);
-
-  const fetchStructure = async () => {
+  const fetchStructure = useCallback(async () => {
     try {
       setIsLoading(true);
-      const res = await api.get(`/contests/${contestId}/exam_designer/`);
-      
-      // Available (not in contest)
-      const unselectedProbs = res.data.all_problems.filter(p => 
-        !res.data.current_problems.some(cp => cp.problem_id === p.id)
-      );
-      const unselectedMcqs = res.data.all_mcqs.filter(m => 
-        !res.data.current_mcqs.some(cm => cm.id === m.id)
-      );
-      
-      setAvailable({ problems: unselectedProbs, mcqs: unselectedMcqs });
-      
-      // Selected (current state)
-      const currProbs = res.data.current_problems.map(cp => {
-         const base = res.data.all_problems.find(p => p.id === cp.problem_id);
-         return { ...base, limit: cp.time_limit_override || 60 };
+      const [{ data }, contestRes] = await Promise.all([
+        api.get(`/contests/${contestId}/exam_designer/`),
+        api.get(`/contests/${contestId}/`),
+      ]);
+      setContest(contestRes.data);
+      const inProblems = new Set(data.current_problems.map((cp) => cp.problem_id));
+      const inMcqs = new Set(data.current_mcqs.map((cm) => cm.id));
+      setAvailable({
+        problems: data.all_problems.filter((p) => !inProblems.has(p.id)),
+        mcqs: data.all_mcqs.filter((m) => !inMcqs.has(m.id)),
       });
-      const currMcqs = res.data.current_mcqs.map(cm => {
-         return res.data.all_mcqs.find(m => m.id === cm.id);
+      setSelected({
+        problems: data.current_problems.map((cp) => ({
+          ...data.all_problems.find((p) => p.id === cp.problem_id), limit: cp.time_limit_override || 60,
+        })),
+        mcqs: data.current_mcqs.map((cm) => data.all_mcqs.find((m) => m.id === cm.id)).filter(Boolean),
       });
-      
-      setSelected({ problems: currProbs, mcqs: currMcqs });
     } catch {
-      console.error("Failed to fetch designer structure.");
+      toast.error('The exam could not be loaded.');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [contestId, toast]);
 
-  const handleAddProblem = (prob) => {
-    setAvailable(prev => ({ ...prev, problems: prev.problems.filter(p => p.id !== prob.id) }));
-    setSelected(prev => ({ ...prev, problems: [...prev.problems, { ...prob, limit: 60 }] }));
-  };
+  useEffect(() => { fetchStructure(); }, [fetchStructure]);
 
-  const handleRemoveProblem = (prob) => {
-    setSelected(prev => ({ ...prev, problems: prev.problems.filter(p => p.id !== prob.id) }));
-    setAvailable(prev => ({ ...prev, problems: [...prev.problems, prob] }));
-  };
+  const change = (fn) => { fn(); setDirty(true); };
+  const addProblem = (p) => change(() => {
+    setAvailable((prev) => ({ ...prev, problems: prev.problems.filter((x) => x.id !== p.id) }));
+    setSelected((prev) => ({ ...prev, problems: [...prev.problems, { ...p, limit: 60 }] }));
+  });
+  const removeProblem = (p) => change(() => {
+    setSelected((prev) => ({ ...prev, problems: prev.problems.filter((x) => x.id !== p.id) }));
+    setAvailable((prev) => ({ ...prev, problems: [...prev.problems, p] }));
+  });
+  const addMcq = (m) => change(() => {
+    setAvailable((prev) => ({ ...prev, mcqs: prev.mcqs.filter((x) => x.id !== m.id) }));
+    setSelected((prev) => ({ ...prev, mcqs: [...prev.mcqs, m] }));
+  });
+  const removeMcq = (m) => change(() => {
+    setSelected((prev) => ({ ...prev, mcqs: prev.mcqs.filter((x) => x.id !== m.id) }));
+    setAvailable((prev) => ({ ...prev, mcqs: [...prev.mcqs, m] }));
+  });
 
-  const handleAddMcq = (mcq) => {
-    setAvailable(prev => ({ ...prev, mcqs: prev.mcqs.filter(m => m.id !== mcq.id) }));
-    setSelected(prev => ({ ...prev, mcqs: [...prev.mcqs, mcq] }));
-  };
-
-  const handleRemoveMcq = (mcq) => {
-    setSelected(prev => ({ ...prev, mcqs: prev.mcqs.filter(m => m.id !== mcq.id) }));
-    setAvailable(prev => ({ ...prev, mcqs: [...prev.mcqs, mcq] }));
+  // Generated questions are already saved to this exam by add_mcqs; mirror them locally so
+  // a later Save keeps them (update_structure detaches anything not in the list it is sent).
+  const handleGenerated = (questions) => {
+    setSelected((prev) => ({ ...prev, mcqs: [...prev.mcqs, ...questions] }));
+    setView('structure');
   };
 
   const handleSave = async () => {
     try {
       setIsSaving(true);
-      const payload = {
-        contest_id: contestId,
+      await api.post(`/contests/${contestId}/update_structure/`, {
         problems: selected.problems.map((p, i) => ({ id: p.id, order: i, limit: p.limit })),
-        mcqs: selected.mcqs.map((m, i) => ({ id: m.id, order: i }))
-      };
-      await api.post(`/contests/${contestId}/update_structure/`, payload);
-      toast.success('Exam updated.');
+        mcqs: selected.mcqs.map((m, i) => ({ id: m.id, order: i })),
+      });
+      toast.success('Exam questions saved.');
+      setDirty(false);
       onClose();
     } catch {
-      toast.error('Restructuring command failed.');
+      toast.error('The exam could not be saved.');
     } finally {
       setIsSaving(false);
     }
   };
 
+  const totalMarks = selected.mcqs.reduce((sum, m) => sum + (m.marks || 0), 0);
+  const total = selected.problems.length + selected.mcqs.length;
+  const allowsMcq = !contest || contest.contest_type !== 'coding';
+  const allowsCode = !contest || contest.contest_type !== 'mcq';
+  const tab = !allowsCode ? 'mcq' : !allowsMcq ? 'coding' : bankTab;
+  const term = bankSearch.trim().toLowerCase();
+  const bankItems = tab === 'mcq'
+    ? available.mcqs.filter((m) => (m.question_text || '').toLowerCase().includes(term))
+    : available.problems.filter((p) => (p.title || '').toLowerCase().includes(term));
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-8 animate-in fade-in duration-300">
-       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" onClick={onClose} />
-       
-       <div className="relative w-full max-w-7xl bg-white shadow-2xl rounded-[40px] flex flex-col h-full animate-in zoom-in-95 duration-500 overflow-hidden">
-          {/* Header */}
-          <div className="bg-white px-10 py-8 flex justify-between items-center shrink-0 border-b border-slate-100">
-             <div className="flex items-center gap-5">
-                <div className="w-16 h-16 bg-slate-900 rounded-[22px] flex items-center justify-center text-white shadow-xl shadow-slate-200">
-                   <Layers size={32} />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Edit Exam</h2>
-                  <p className="text-sm font-medium text-slate-400 italic">Configure the sequence and constraints of the examination flow.</p>
-                </div>
-             </div>
-             
-             <div className="flex gap-4">
-                <button onClick={onClose} className="px-6 py-3 bg-slate-50 text-slate-500 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 transition-all">
-                   Abort Design
-                </button>
-                <button 
-                   onClick={handleSave}
-                   disabled={isSaving}
-                   className="px-8 py-3 bg-indigo-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-lg shadow-indigo-100 flex items-center gap-3 active:scale-95"
-                >
-                   {isSaving ? 'Synching...' : (
-                      <> <Save size={16} /> Save Exam </>
-                   )}
-                </button>
-             </div>
+    <Modal
+      open
+      onClose={onClose}
+      size="xl"
+      title={contest ? `Questions · ${contest.title}` : 'Questions'}
+      description={view === 'generate' ? null : 'Pick questions from the bank or draft new ones from your notes, then save.'}
+      footer={view === 'structure' && (
+        <>
+          {dirty && <span className="mr-auto self-center text-[13px] text-stone-500">Unsaved changes</span>}
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button onClick={handleSave} loading={isSaving}>Save questions</Button>
+        </>
+      )}
+    >
+      {isLoading ? (
+        <div className="py-20"><Spinner className="mx-auto" /></div>
+      ) : view === 'generate' ? (
+        <McqGenerator contestId={contestId} onBack={() => setView('structure')} onAdded={handleGenerated} />
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,360px)]">
+          {/* In this exam */}
+          <div className="min-w-0">
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-stone-900">In this exam</h3>
+                <p className="text-[13px] text-stone-500 tabular">
+                  {total} question{total === 1 ? '' : 's'}{selected.mcqs.length ? ` · ${totalMarks} multiple-choice marks` : ''}
+                </p>
+              </div>
+              {allowsMcq && (
+                <Button variant="secondary" size="sm" icon={Sparkles} onClick={() => setView('generate')}>Generate from notes</Button>
+              )}
+            </div>
+            {total === 0 ? (
+              <Card>
+                <EmptyState icon={ListChecks} title="No questions yet"
+                  description={allowsMcq ? 'Add questions from the bank, or generate a set from your lecture notes.' : 'Add coding problems from the bank.'}
+                  action={allowsMcq && <Button icon={Sparkles} onClick={() => setView('generate')}>Generate from notes</Button>} />
+              </Card>
+            ) : (
+              <Card as="ol" className="divide-y divide-stone-100">
+                {selected.problems.map((p, i) => (
+                  <SelectedRow key={`p${p.id}`} index={i + 1} kind="code" title={p.title}
+                    meta={`Coding · ${p.difficulty}`} first={i === 0} last={i === selected.problems.length - 1}
+                    onUp={() => change(() => setSelected((s) => ({ ...s, problems: move(s.problems, i, -1) })))}
+                    onDown={() => change(() => setSelected((s) => ({ ...s, problems: move(s.problems, i, 1) })))}
+                    onRemove={() => removeProblem(p)} />
+                ))}
+                {selected.mcqs.map((m, i) => (
+                  <SelectedRow key={`m${m.id}`} index={selected.problems.length + i + 1} kind="mcq" title={m.question_text}
+                    meta={`Multiple choice · ${m.marks} mark${m.marks === 1 ? '' : 's'}`}
+                    first={i === 0} last={i === selected.mcqs.length - 1}
+                    onUp={() => change(() => setSelected((s) => ({ ...s, mcqs: move(s.mcqs, i, -1) })))}
+                    onDown={() => change(() => setSelected((s) => ({ ...s, mcqs: move(s.mcqs, i, 1) })))}
+                    onRemove={() => removeMcq(m)} />
+                ))}
+              </Card>
+            )}
           </div>
 
-          <div className="flex-1 overflow-hidden flex bg-slate-50">
-             {/* Left: Available Bank */}
-             <div className="w-1/3 flex flex-col border-r border-slate-100 h-full p-8 space-y-6">
-                <div className="flex items-center justify-between">
-                   <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                      <Database size={14} /> Global Resource Bank
-                   </h3>
-                   <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg">
-                      {isLoading ? 'Loading…' : `${available.problems.length + available.mcqs.length} Available`}
-                   </span>
-                </div>
-
-                {/* AI MCQ Synthesizer Dropzone */}
-                <div className="bg-gradient-to-br from-indigo-50/50 to-emerald-50/50 border border-indigo-100 rounded-3xl p-5 space-y-4 shadow-sm">
-                   <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-100">
-                         <Zap size={16} className={uploading ? "animate-bounce" : ""} />
-                      </div>
-                      <div>
-                         <h4 className="text-xs font-black text-slate-800 uppercase tracking-tight">AI MCQ Synthesizer</h4>
-                         <p className="text-[9px] font-semibold text-slate-400">Gemini AI from a PDF/TXT (needs GEMINI_API_KEY; otherwise template questions)</p>
-                      </div>
-                   </div>
-                   
-                   {uploading ? (
-                      <div className="py-6 flex flex-col items-center justify-center space-y-3 bg-white/60 backdrop-blur-sm rounded-2xl border border-indigo-100">
-                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
-                         <p className="text-[10px] font-black text-indigo-600 uppercase tracking-widest animate-pulse">
-                            Synthesizing syllabus...
-                         </p>
-                         <p className="text-[9px] font-medium text-slate-400 italic text-center px-4">
-                            Parsing textbook heuristics & injecting CS questions into database
-                         </p>
-                      </div>
-                   ) : uploadSuccess ? (
-                      <div className="py-6 flex flex-col items-center justify-center space-y-2 bg-emerald-50/40 rounded-2xl border border-emerald-100 animate-in zoom-in-95">
-                         <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-100 animate-pulse">
-                            <CheckCircle size={18} />
-                         </div>
-                         <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">
-                            {uploadResult?.source === 'gemini' ? 'AI Questions Added' : 'Template Questions Added'}
-                         </p>
-                         <p className="text-[9px] font-medium text-slate-400 italic text-center px-4">
-                            {uploadResult?.count || 0} questions added to this exam{uploadResult?.source === 'gemini' ? ' from your document.' : ' (not AI-generated). Review them before publishing.'}
-                         </p>
-                         <button 
-                            type="button" 
-                            onClick={() => setUploadSuccess(false)}
-                            className="text-[9px] font-black text-indigo-600 uppercase tracking-widest hover:underline mt-1 focus:outline-none"
-                         >
-                            Upload another doc
-                         </button>
-                      </div>
-                   ) : (
-                      <label className="group relative flex flex-col items-center justify-center py-6 px-4 bg-white/80 hover:bg-white rounded-2xl border-2 border-dashed border-slate-200 hover:border-indigo-400 cursor-pointer transition-all duration-300">
-                         <input 
-                            type="file" 
-                            accept=".pdf,.txt,.md"
-                            onChange={handleFileUpload} 
-                            className="hidden" 
-                         />
-                         <div className="w-10 h-10 rounded-full bg-slate-50 group-hover:bg-indigo-50 text-slate-400 group-hover:text-indigo-600 flex items-center justify-center transition-all duration-300 shadow-sm">
-                            <UploadCloud size={20} />
-                         </div>
-                         <p className="text-[10px] font-black text-slate-700 uppercase tracking-widest mt-3 group-hover:text-indigo-600 transition-colors text-center">
-                            Drop reference document here
-                         </p>
-                         <p className="text-[9px] font-semibold text-slate-400 mt-1">
-                            Accepts PDF or TXT
-                         </p>
-                      </label>
-                   )}
-                </div>
-
+          {/* Bank */}
+          <div className="min-w-0">
+            <h3 className="mb-3 text-sm font-semibold text-stone-900">Question bank</h3>
+            <Card>
+              <div className="space-y-2 border-b border-stone-200 p-3">
+                {allowsMcq && allowsCode && (
+                  <Segmented ariaLabel="Bank section" value={bankTab} onChange={setBankTab} className="flex w-full [&>button]:flex-1"
+                    options={[{ value: 'mcq', label: `Multiple choice (${available.mcqs.length})` }, { value: 'coding', label: `Coding (${available.problems.length})` }]} />
+                )}
                 <div className="relative">
-                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                   <input 
-                      type="text" 
-                      placeholder="Search question bank..."
-                      value={bankSearch}
-                      onChange={(e) => setBankSearch(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-[11px] font-bold uppercase tracking-widest focus:ring-2 focus:ring-indigo-500/20 transition-all outline-none"
-                   />
+                  <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+                  <Input type="search" placeholder="Search the bank" aria-label="Search the bank" className="pl-9"
+                    value={bankSearch} onChange={(e) => setBankSearch(e.target.value)} />
                 </div>
-
-                <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-2">
-                   <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mb-4">Coding Problems</p>
-                   {available.problems.filter(p => matchesSearch(p.title)).map(p => (
-                      <div key={p.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md transition-all flex items-center justify-between">
-                         <div>
-                            <p className="text-xs font-black text-slate-800 uppercase tracking-tight">{p.title}</p>
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{p.difficulty}</span>
-                         </div>
-                         <button onClick={() => handleAddProblem(p)} className="p-2 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-slate-900 hover:text-white transition-all">
-                            <Plus size={16} />
-                         </button>
-                      </div>
-                   ))}
-
-                   <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] mt-8 mb-4">Multiple Choice</p>
-                   {available.mcqs.filter(m => matchesSearch(m.question_text)).map(m => (
-                      <div key={m.id} className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md transition-all flex items-center justify-between">
-                         <div className="flex-1 pr-4">
-                            <p className="text-xs font-black text-slate-800 uppercase tracking-tight line-clamp-2">{m.question_text}</p>
-                         </div>
-                         <button onClick={() => handleAddMcq(m)} className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-slate-900 hover:text-white transition-all shrink-0">
-                            <Plus size={16} />
-                         </button>
-                      </div>
-                   ))}
-                </div>
-             </div>
-
-             {/* Right: Active Exam Structure */}
-             <div className="flex-1 flex flex-col p-10 space-y-8 overflow-y-auto custom-scrollbar">
-                <div className="flex items-center gap-10">
-                   <div className="flex-1 p-6 bg-indigo-600 rounded-[32px] text-white flex items-center justify-between relative overflow-hidden">
-                      <div className="absolute top-0 right-0 p-4 opacity-10">
-                         <Zap size={64} />
-                      </div>
-                      <div>
-                         <h4 className="text-[10px] font-black uppercase tracking-widest text-indigo-200 mb-1">Active Coding Pulse</h4>
-                         <p className="text-4xl font-black">{selected.problems.length}</p>
-                      </div>
-                      <ArrowRight size={32} className="text-indigo-400" />
-                   </div>
-                   <div className="flex-1 p-6 bg-slate-900 rounded-[32px] text-white flex items-center justify-between relative overflow-hidden">
-                      <div className="absolute top-0 right-0 p-4 opacity-10">
-                         <Layers size={64} />
-                      </div>
-                      <div>
-                         <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">MCQ Batch Size</h4>
-                         <p className="text-4xl font-black">{selected.mcqs.length}</p>
-                      </div>
-                      <ArrowRight size={32} className="text-slate-700" />
-                   </div>
-                </div>
-
-                <div className="space-y-4">
-                   <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                       <GripVertical size={16} className="text-slate-400" /> Sequencing Order
-                   </h3>
-                   
-                   {selected.problems.length === 0 && selected.mcqs.length === 0 ? (
-                      <div className="py-20 border-2 border-dashed border-slate-200 rounded-[40px] flex flex-col items-center justify-center text-slate-300">
-                         <Layers size={48} className="mb-4 opacity-20" />
-                         <p className="text-sm font-black uppercase tracking-widest leading-none">Structure Empty</p>
-                         <p className="text-xs mt-2 italic">Add questions from the question bank to build this exam.</p>
-                      </div>
-                   ) : (
-                      <div className="space-y-3">
-                         {selected.problems.map((p, i) => (
-                            <div key={p.id} className="bg-white p-5 rounded-3xl border border-indigo-100 shadow-sm flex items-center gap-5 group animate-in slide-in-from-left-4">
-                               <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                                  {i + 1}
-                               </div>
-                               <GripVertical size={20} className="text-slate-300 cursor-move" />
-                               <div className="flex-1">
-                                  <div className="flex items-center gap-2 mb-1">
-                                     <span className="text-[10px] font-black uppercase text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">Code</span>
-                                     <h5 className="text-sm font-black text-slate-900 uppercase tracking-tight">{p.title}</h5>
-                                  </div>
-                                  <div className="flex gap-4">
-                                     <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                        <Clock size={12} /> Limit: {p.limit}m
-                                     </span>
-                                  </div>
-                               </div>
-                               <button onClick={() => handleRemoveProblem(p)} className="p-3 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-2xl transition-all">
-                                  <Trash2 size={20} />
-                               </button>
-                            </div>
-                         ))}
-
-                         {selected.mcqs.map((m, i) => (
-                            <div key={m.id} className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex items-center gap-5 group animate-in slide-in-from-left-4">
-                               <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                                  {selected.problems.length + i + 1}
-                               </div>
-                               <GripVertical size={20} className="text-slate-300 cursor-move" />
-                               <div className="flex-1">
-                                  <div className="flex items-center gap-2 mb-1">
-                                     <span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg">MCQ</span>
-                                     <h5 className="text-sm font-black text-slate-900 uppercase tracking-tight line-clamp-1">{m.question_text}</h5>
-                                  </div>
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                     Score Weight: {m.marks}pts
-                                  </span>
-                               </div>
-                               <button onClick={() => handleRemoveMcq(m)} className="p-3 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-2xl transition-all">
-                                  <Trash2 size={20} />
-                               </button>
-                            </div>
-                         ))}
-                      </div>
-                   )}
-                </div>
-             </div>
+              </div>
+              {bankItems.length === 0 ? (
+                <p className="px-4 py-8 text-center text-[13px] text-stone-500">
+                  {term ? 'Nothing matches.' : 'Every question in the bank is already in this exam.'}
+                </p>
+              ) : (
+                <ul className="max-h-[420px] divide-y divide-stone-100 overflow-y-auto">
+                  {bankItems.map((q) => (
+                    <li key={q.id} className="flex items-start gap-3 px-3 py-2.5">
+                      <p className={cx('min-w-0 flex-1 text-[13px] text-stone-800', tab === 'mcq' && 'line-clamp-2')}>
+                        {q.title || q.question_text}
+                        {tab === 'coding' && <Badge className="ml-2">{q.difficulty}</Badge>}
+                      </p>
+                      <IconButton icon={Plus} label="Add to exam" onClick={() => (tab === 'mcq' ? addMcq(q) : addProblem(q))}
+                        className="text-accent-700 hover:bg-accent-50 hover:text-accent-800" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
-       </div>
-    </div>
+        </div>
+      )}
+    </Modal>
   );
 }

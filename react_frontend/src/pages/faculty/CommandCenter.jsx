@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
-import { LayoutDashboard, BookOpen, Database, LogOut, Activity, UserCheck, FileWarning, Radar } from 'lucide-react';
+import { Activity, BookOpen, Database, LogOut } from 'lucide-react';
 import LiveAlertStream from '../../components/faculty/LiveAlertStream';
 import ViolationGallery from '../../components/faculty/ViolationGallery';
 import AssessmentVault from '../../components/faculty/AssessmentVault';
@@ -9,183 +9,107 @@ import QuestionBank from '../../components/faculty/QuestionBank';
 import SessionDeepDive from '../../components/faculty/SessionDeepDive';
 import ExamDesigner from '../../components/faculty/ExamDesigner';
 import LiveSessions from '../../components/faculty/LiveSessions';
+import { Brand, IconButton, PageHeader, Stat } from '../../components/ui';
+import { cx } from '../../components/ui/format';
 
-export default function CommandCenter() {
-  const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState('overwatch'); // overwatch, assessments, repository
-  const [selectedSession, setSelectedSession] = useState(null);
-  const [editingContestId, setEditingContestId] = useState(null);
-  const [isStatsSyncing, setIsStatsSyncing] = useState(false);
-  const [liveStats, setLiveStats] = useState({
-    active_sessions: 0,
-    verified_students: 0,
-    recent_anomalies: 0,
-    total_problems: 0,
-    total_mcqs: 0
-  });
+const NAV = [
+  { id: 'assessments', label: 'Exams', icon: BookOpen },
+  { id: 'overwatch', label: 'Monitoring', icon: Activity },
+  { id: 'repository', label: 'Question bank', icon: Database },
+];
+
+function Monitoring({ onDeepDive }) {
+  const [liveStats, setLiveStats] = useState({ active_sessions: 0, verified_students: 0, recent_anomalies: 0 });
 
   useEffect(() => {
     const fetchStats = async () => {
-      setIsStatsSyncing(true);
       try {
         const res = await api.get('/dashboard_stats/');
         setLiveStats(res.data);
       } catch {
-        console.error("Fusion stats sync failed.");
-      } finally {
-        setTimeout(() => setIsStatsSyncing(false), 800);
+        // keep the last numbers
       }
     };
     fetchStats();
-    const interval = setInterval(fetchStats, 30000); // Sync every 30s
+    const interval = setInterval(fetchStats, 30000);
     return () => clearInterval(interval);
   }, []);
 
-  const stats = [
-    { label: 'Active Sessions', value: liveStats.active_sessions, icon: Activity, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-    { label: 'Verified Students', value: liveStats.verified_students, icon: UserCheck, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: 'Violations (24h)', value: liveStats.recent_anomalies, icon: FileWarning, color: 'text-rose-600', bg: 'bg-rose-50' },
-  ];
-
-  const renderContent = () => {
-    switch (activeTab) {
-      case 'overwatch':
-        return (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 h-full animate-in fade-in duration-500">
-            <div className="lg:col-span-2 h-full flex flex-col gap-8 text-slate-800">
-               <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                     <Activity size={14} className={isStatsSyncing ? 'animate-pulse text-indigo-600' : ''} />
-                     Overview {isStatsSyncing && <span className="text-[10px] lowercase font-medium text-slate-300 italic opacity-50">Syncing...</span>}
-                  </h3>
-               </div>
-               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {stats.map((stat, i) => (
-                    <div key={i} className="bg-white p-6 rounded-[32px] border border-slate-100 shadow-sm flex items-center gap-5 group hover:shadow-xl hover:shadow-slate-200 transition-all duration-500">
-                       <div className={`w-14 h-14 ${stat.bg} ${stat.color} rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110`}>
-                          <stat.icon size={24} />
-                       </div>
-                       <div>
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">{stat.label}</p>
-                          <p className="text-2xl font-black text-slate-900 leading-none">{stat.value}</p>
-                       </div>
-                    </div>
-                  ))}
-               </div>
-               <LiveSessions onDeepDive={setSelectedSession} />
-               <div className="flex-1 min-h-0 bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden flex flex-col">
-                  <ViolationGallery onDeepDive={setSelectedSession} />
-               </div>
-            </div>
-            <div className="h-full min-h-0">
-              <LiveAlertStream onDeepDive={setSelectedSession} />
-            </div>
-          </div>
-        );
-      case 'assessments':
-        return <AssessmentVault onOpenDesigner={setEditingContestId} />;
-      case 'repository':
-        return <QuestionBank />;
-      default:
-        return null;
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-slate-50 flex overflow-hidden font-sans selection:bg-indigo-100 selection:text-indigo-900">
-      
-      {/* Sidebar Navigation */}
-      <aside className="w-80 bg-white border-r border-slate-200 flex flex-col p-8 z-20 shadow-2xl shadow-slate-200/50">
-         <div className="flex items-center gap-4 mb-12">
-            <div className="w-12 h-12 bg-slate-900 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-slate-200 rotate-3 transition-transform hover:rotate-0 duration-500">
-               <Radar size={28} />
-            </div>
-            <div>
-               <h1 className="text-xl font-black tracking-tighter text-slate-900 uppercase italic">DevProctor</h1>
-               <p className="text-[8px] font-black text-indigo-600 uppercase tracking-widest text-center bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">Faculty</p>
-            </div>
-         </div>
-
-         <nav className="flex-1 space-y-2">
-            <NavItem 
-               icon={LayoutDashboard} 
-               label="Live Monitoring" 
-               active={activeTab === 'overwatch'} 
-               onClick={() => setActiveTab('overwatch')} 
-            />
-            <NavItem 
-               icon={BookOpen} 
-               label="Exams" 
-               active={activeTab === 'assessments'} 
-               onClick={() => setActiveTab('assessments')} 
-            />
-            <NavItem 
-               icon={Database} 
-               label="Question Bank" 
-               active={activeTab === 'repository'} 
-               onClick={() => setActiveTab('repository')} 
-            />
-
-         </nav>
-
-         <div className="mt-auto pt-8 border-t border-slate-100">
-            <div className="bg-slate-50 rounded-3xl p-4 flex items-center gap-4 mb-6 group cursor-pointer hover:bg-slate-100 transition-colors">
-               <div className="w-10 h-10 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                  {/* Initials drawn locally: an external avatar service would receive the username. */}
-                  <div aria-hidden="true" className="w-full h-full bg-slate-900 text-white flex items-center justify-center text-sm font-black uppercase">{(user?.username || '?').slice(0, 1)}</div>
-               </div>
-               <div className="flex-1 min-w-0">
-                  <p className="text-xs font-black text-slate-900 uppercase truncate">{user?.username || 'Faculty'}</p>
-                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Faculty</p>
-               </div>
-               <button onClick={logout} title="Log out" aria-label="Log out" className="p-1 hover:text-rose-500 transition-colors">
-                  <LogOut size={16} />
-               </button>
-            </div>
-         </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="flex-1 p-10 h-screen overflow-hidden flex flex-col relative bg-slate-50">
-         {renderContent()}
-
-      </main>
-
-      {/* Modals & Overlays */}
-      {selectedSession && (
-        <SessionDeepDive 
-           sessionId={selectedSession} 
-           onClose={() => setSelectedSession(null)} 
-        />
-      )}
-
-      {editingContestId && (
-        <ExamDesigner 
-           contestId={editingContestId} 
-           onClose={() => setEditingContestId(null)} 
-        />
-      )}
-
+    <div>
+      <PageHeader title="Monitoring" description="Students taking exams right now, and anything the system has flagged." />
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <Stat label="Taking an exam now" value={liveStats.active_sessions} />
+        <Stat label="Identity verified" value={liveStats.verified_students} hint="Students with a confirmed face match" />
+        <Stat label="Flags in the last 24 hours" value={liveStats.recent_anomalies} />
+      </div>
+      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+        <div className="min-w-0 space-y-6">
+          <LiveSessions onDeepDive={onDeepDive} />
+          <ViolationGallery onDeepDive={onDeepDive} />
+        </div>
+        <div className="min-w-0">
+          <LiveAlertStream onDeepDive={onDeepDive} />
+        </div>
+      </div>
     </div>
   );
 }
 
-function NavItem({ icon, label, active, onClick }) {
-  const Icon = icon;
+export default function CommandCenter() {
+  const { user, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState('assessments');
+  const [selectedSession, setSelectedSession] = useState(null);
+  const [editingContestId, setEditingContestId] = useState(null);
+  const [examsVersion, setExamsVersion] = useState(0);
+
   return (
-    <button 
-      onClick={onClick}
-      className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl transition-all duration-300 group ${
-        active 
-        ? 'bg-slate-900 text-white shadow-xl shadow-slate-300' 
-        : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-      }`}
-    >
-      <Icon size={20} className={`transition-transform group-hover:scale-110 ${active ? 'text-indigo-400' : ''}`} />
-      <span className={`text-xs font-black uppercase tracking-widest ${active ? 'opacity-100' : 'opacity-80'}`}>{label}</span>
-      {active && (
-         <div className="ml-auto w-1.5 h-1.5 rounded-full bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]"></div>
+    <div className="flex min-h-screen bg-stone-50">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-stone-200 bg-white">
+        <div className="px-5 py-5">
+          <Brand subtitle="Faculty" />
+        </div>
+        <nav aria-label="Main" className="flex-1 space-y-0.5 px-3">
+          {NAV.map((item) => {
+            const { id, label } = item;
+            const Icon = item.icon;
+            const active = activeTab === id;
+            return (
+              <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined}
+                className={cx('flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors',
+                  active ? 'bg-stone-100 font-medium text-stone-900' : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900')}>
+                <Icon size={16} className={active ? 'text-accent-700' : 'text-stone-400'} aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="flex items-center gap-3 border-t border-stone-200 px-4 py-3">
+          {/* Initials drawn locally: an external avatar service would receive the username. */}
+          <div aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-100 text-[13px] font-semibold uppercase text-accent-800">
+            {(user?.username || '?').slice(0, 1)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-stone-900">{user?.username || 'Faculty'}</p>
+            <p className="text-xs text-stone-500">Faculty</p>
+          </div>
+          <IconButton icon={LogOut} label="Sign out" onClick={logout} />
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 px-8 py-8 lg:px-10">
+        <div className="mx-auto max-w-6xl">
+          {activeTab === 'overwatch' && <Monitoring onDeepDive={setSelectedSession} />}
+          {activeTab === 'assessments' && <AssessmentVault onOpenDesigner={setEditingContestId} refreshKey={examsVersion} />}
+          {activeTab === 'repository' && <QuestionBank />}
+        </div>
+      </main>
+
+      {selectedSession && <SessionDeepDive sessionId={selectedSession} onClose={() => setSelectedSession(null)} />}
+      {editingContestId && (
+        <ExamDesigner contestId={editingContestId}
+          onClose={() => { setEditingContestId(null); setExamsVersion((v) => v + 1); }} />
       )}
-    </button>
+    </div>
   );
 }

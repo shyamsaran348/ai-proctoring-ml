@@ -150,6 +150,21 @@ class Contest(models.Model):
 
     updated_at = models.DateTimeField(auto_now=True)
     
+    def availability(self, now=None):
+        """What a student can do with this exam right now: 'upcoming', 'open' or 'closed'.
+
+        `status` is the faculty switch ('active' = published); the start/end times are the
+        window in which an attempt may be started and must be finished.
+        """
+        now = now or timezone.now()
+        if self.status != 'active':
+            return 'closed'
+        if self.start_time and now < self.start_time:
+            return 'upcoming'
+        if self.end_time and now >= self.end_time:
+            return 'closed'
+        return 'open'
+
     # Proctoring settings
     enable_proctoring = models.BooleanField(default=False)
     require_webcam = models.BooleanField(default=False)
@@ -340,16 +355,42 @@ class ExamSession(models.Model):
     def is_paused(self):
         return self.paused_at is not None
 
-    def seconds_left(self, now=None):
-        """Remaining exam time. `time_remaining` holds the allotted duration; elapsed
-        time excludes any period the session was paused by faculty."""
-        allotted = int(self.time_remaining or 0)
+    def deadline(self, now=None):
+        """When this attempt's time runs out, or None if it has not started.
+
+        `time_remaining` holds the allotted duration, extended by any time the session was
+        paused by faculty. An exam's closing time is a hard limit on top of that, so a
+        student who starts late does not get the full duration.
+        """
         if not self.start_time:
-            return allotted
+            return None
         now = now or timezone.now()
         paused = self.paused_seconds + ((now - self.paused_at).total_seconds() if self.paused_at else 0)
-        elapsed = (now - self.start_time).total_seconds() - paused
-        return max(0, int(allotted - elapsed))
+        deadline = self.start_time + timedelta(seconds=int(self.time_remaining or 0) + paused)
+        if self.contest_id and self.contest.end_time:
+            deadline = min(deadline, self.contest.end_time)
+        return deadline
+
+    def seconds_left(self, now=None):
+        """Remaining exam time in seconds (see `deadline`)."""
+        now = now or timezone.now()
+        deadline = self.deadline(now)
+        if deadline is None:
+            return int(self.time_remaining or 0)
+        return max(0, int((deadline - now).total_seconds()))
+
+    # Network latency allowance for the automatic final submit when time runs out.
+    ANSWER_GRACE_SECONDS = 60
+
+    def answers_closed_reason(self, now=None):
+        """Why new answers are refused, or None while the attempt may still be answered."""
+        if self.status != 'active' or self.is_submitted:
+            return 'This attempt has already been submitted.'
+        now = now or timezone.now()
+        deadline = self.deadline(now)
+        if deadline is not None and (now - deadline).total_seconds() > self.ANSWER_GRACE_SECONDS:
+            return 'Time is up for this exam.'
+        return None
 
     def pause(self):
         if self.paused_at is None:
@@ -526,6 +567,21 @@ class MCQQuestion(models.Model):
     correct_option = models.IntegerField(help_text="0-indexed correct option")
     marks = models.IntegerField(default=1)
     order = models.PositiveIntegerField(default=0)
+
+    DIFFICULTY = [('easy', 'Easy'), ('medium', 'Medium'), ('hard', 'Hard')]
+    QUESTION_TYPE = [
+        ('recall', 'Recall'),
+        ('conceptual', 'Conceptual'),
+        ('application', 'Application'),
+        ('analysis', 'Analysis'),
+        ('code', 'Code reading'),
+    ]
+    # Shown to students on their results once the exam has closed, never during it.
+    explanation = models.TextField(blank=True, default='')
+    difficulty = models.CharField(max_length=10, choices=DIFFICULTY, blank=True, default='')
+    question_type = models.CharField(max_length=20, choices=QUESTION_TYPE, blank=True, default='')
+    source = models.CharField(max_length=10, choices=[('manual', 'Manual'), ('ai', 'AI draft, reviewed')],
+                              default='manual')
     
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
-import { dracula } from '@uiw/codemirror-theme-dracula';
 import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
 import { Play, CheckCircle, XCircle, Code2, AlertTriangle, Send } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { Button, Select } from '../ui';
 
 const safeJsonParse = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -79,7 +79,7 @@ export default function CodeEditor({ sessionId, problemId }) {
         .map(tc => ({ name: tc.name, input_data: tc.input_data, expected_output: tc.expected_output }));
 
       if (visibleTests.length === 0) {
-        setStdout("This problem has no public test cases to run. Use 'Submit Solution' to grade against the full test suite.");
+        setStdout("This problem has no sample tests. Use Submit solution to grade it against the full test set.");
         return;
       }
 
@@ -93,10 +93,10 @@ export default function CodeEditor({ sessionId, problemId }) {
       if (results) {
         setTestResults(results);
       } else {
-        setStdout("Warning: Backend failed to return formatted test results.");
+        setStdout("The server returned no test results. Try again.");
       }
     } catch (err) {
-      setStdout(err.response?.data?.error || "Execution failed. Check your logic and server connection.");
+      setStdout(err.response?.data?.error || "Your code could not be run. Check it and your connection, then try again.");
     } finally {
       setIsExecuting(false);
     }
@@ -128,9 +128,9 @@ export default function CodeEditor({ sessionId, problemId }) {
         })));
       }
       
-      toast.success(`Solution Submitted! Verdict: ${String(submitStatus || 'unknown').toUpperCase()} (${score}/${max_score} pts)`);
+      toast.success(`Solution submitted: ${String(submitStatus || 'unknown').replace(/_/g, ' ')}, ${score} of ${max_score} points.`);
     } catch (err) {
-      toast.error("Failed to submit solution: " + (err.response?.data?.error || "Unknown error"));
+      toast.error(err.response?.data?.error || "Your solution could not be submitted. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -139,117 +139,87 @@ export default function CodeEditor({ sessionId, problemId }) {
   const extensions = [language === 'python' ? python() : javascript({ jsx: true })];
 
   return (
-    <div className="flex flex-col h-full bg-[#282a36] rounded-2xl overflow-hidden shadow-2xl border border-gray-800">
-       {/* Editor Toolbar */}
-       <div className="bg-[#1e1f29] border-b border-gray-800 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-             <div className="flex items-center text-gray-400 bg-[#282a36] px-3 py-1.5 rounded-lg border border-gray-800 font-mono text-sm">
-                <Code2 size={16} className="mr-2" />
-                <select 
-                   value={language}
-                   onChange={(e) => setLanguage(e.target.value)}
-                   className="bg-transparent outline-none cursor-pointer focus:ring-0 appearance-none"
-                >
-                   <option value="python">Python 3</option>
-                   <option value="javascript">JavaScript</option>
-                   <option value="c">C</option>
-                   <option value="cpp">C++</option>
-                   <option value="java">Java</option>
-                </select>
-             </div>
-          </div>
-          <div className="flex items-center space-x-3">
-             <button 
-                onClick={handleRunCode}
-                disabled={isExecuting || isSubmitting}
-                className="flex items-center px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-800 text-white rounded-lg font-bold text-sm transition-colors shadow-sm"
-             >
-                <Play size={16} className="mr-2 fill-current" />
-                {isExecuting ? 'Running...' : 'Run Tests'}
-             </button>
-             <button 
-                onClick={handleSubmitProblem}
-                disabled={isExecuting || isSubmitting}
-                className="flex items-center px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 text-white rounded-lg font-bold text-sm transition-colors shadow-sm"
-             >
-                <Send size={16} className="mr-2" />
-                {isSubmitting ? 'Submitting...' : 'Submit Solution'}
-             </button>
-          </div>
-       </div>
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-stone-200 bg-white">
+      <div className="flex items-center justify-between gap-3 border-b border-stone-200 px-3 py-2">
+        <label className="flex items-center gap-2 text-[13px] text-stone-600">
+          <Code2 size={15} aria-hidden="true" />
+          <span className="sr-only">Language</span>
+          <Select value={language} onChange={(e) => setLanguage(e.target.value)} className="h-8 w-36 text-[13px]">
+            <option value="python">Python 3</option>
+            <option value="javascript">JavaScript</option>
+            <option value="c">C</option>
+            <option value="cpp">C++</option>
+            <option value="java">Java</option>
+          </Select>
+        </label>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" icon={Play} onClick={handleRunCode} loading={isExecuting} disabled={isSubmitting}>
+            {isExecuting ? 'Running…' : 'Run sample tests'}
+          </Button>
+          <Button size="sm" icon={Send} onClick={handleSubmitProblem} loading={isSubmitting} disabled={isExecuting}>
+            {isSubmitting ? 'Submitting…' : 'Submit solution'}
+          </Button>
+        </div>
+      </div>
 
-       {/* Editor Window */}
-       <div className="flex-1 overflow-auto bg-[#282a36]">
-          <CodeMirror
-             value={code}
-             height="100%"
-             theme={dracula}
-             extensions={extensions}
-             onChange={(val) => {
-               setCode(val);
-               if (draftKey) {
-                 setCodeDrafts(prev => ({
-                   ...prev,
-                   [draftKey]: val
-                 }));
-               }
-             }}
-             className="text-base font-mono h-full"
-             style={{ minHeight: '300px' }}
-          />
-       </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <CodeMirror
+          value={code}
+          height="100%"
+          theme="light"
+          extensions={extensions}
+          onChange={(val) => {
+            setCode(val);
+            if (draftKey) setCodeDrafts((prev) => ({ ...prev, [draftKey]: val }));
+          }}
+          className="h-full font-mono text-[14px]"
+          style={{ minHeight: '300px' }}
+        />
+      </div>
 
-       {/* Output Console Bottom Panel */}
-       <div className="h-[25vh] min-h-[200px] border-t border-gray-800 bg-[#1e1f29] overflow-y-auto">
-          <div className="sticky top-0 bg-[#1e1f29] border-b border-gray-800 px-4 py-2 flex items-center justify-between z-10">
-             <h3 className="text-gray-400 font-bold text-xs uppercase tracking-widest flex items-center">
-                Terminal Output
-             </h3>
-          </div>
-          
-          <div className="p-4 font-mono text-sm">
-             {isExecuting ? (
-                <div className="text-gray-500 animate-pulse">Running test cases on remote server container...</div>
-             ) : (
-                <>
-                  {stdout && <div className="text-amber-400 whitespace-pre-wrap flex items-start"><AlertTriangle className="mr-2 shrink-0 mt-0.5" size={16}/>{stdout}</div>}
-                  
-                  {testResults && testResults.length > 0 && (
-                     <div className="space-y-4">
-                        {testResults.map((tr, idx) => (
-                           <div key={idx} className="bg-[#282a36] border border-gray-800 rounded-lg p-4">
-                              <div className="flex justify-between items-center mb-3">
-                                 <h4 className="text-gray-300 font-bold">{tr.name}</h4>
-                                 {tr.passed ? (
-                                    <span className="flex items-center text-emerald-400 font-bold"><CheckCircle size={16} className="mr-1"/> Passed</span>
-                                 ) : (
-                                    <span className="flex items-center text-red-400 font-bold"><XCircle size={16} className="mr-1"/> Failed</span>
-                                 )}
-                              </div>
-                              <div className="grid grid-cols-2 gap-4 text-xs">
-                                 <div>
-                                    <span className="text-gray-500 block mb-1">Expected Output:</span>
-                                    <div className="bg-[#1e1f29] text-gray-300 p-2 rounded">{JSON.stringify(tr.expected)}</div>
-                                 </div>
-                                 <div>
-                                    <span className="text-gray-500 block mb-1">Your Final Output:</span>
-                                    <div className="bg-[#1e1f29] text-gray-300 p-2 rounded overflow-hidden">
-                                       {tr.error ? <span className="text-red-400">{tr.error}</span> : JSON.stringify(tr.actual)}
-                                    </div>
-                                 </div>
-                              </div>
-                           </div>
-                        ))}
-                     </div>
-                  )}
-                  
-                  {!stdout && !testResults && (
-                     <div className="text-gray-600">Waiting for code execution...</div>
-                  )}
-                </>
-             )}
-          </div>
-       </div>
+      <div className="h-[25vh] min-h-[180px] overflow-y-auto border-t border-stone-200 bg-stone-50">
+        <p className="sticky top-0 border-b border-stone-200 bg-stone-50 px-4 py-2 text-[13px] font-medium text-stone-700">Output</p>
+        <div className="p-4 text-[13px]">
+          {isExecuting ? (
+            <p className="text-stone-500">Running your code against the sample tests…</p>
+          ) : (
+            <>
+              {stdout && (
+                <p className="flex items-start gap-2 whitespace-pre-wrap text-amber-900">
+                  <AlertTriangle className="mt-0.5 shrink-0" size={15} aria-hidden="true" />{stdout}
+                </p>
+              )}
+              {testResults && testResults.length > 0 && (
+                <ul className="space-y-2">
+                  {testResults.map((tr, idx) => (
+                    <li key={idx} className="rounded-md border border-stone-200 bg-white px-3 py-2.5">
+                      <div className="flex items-center justify-between">
+                        <p className="font-medium text-stone-900">{tr.name}</p>
+                        {tr.passed
+                          ? <span className="flex items-center gap-1 text-green-800"><CheckCircle size={14} aria-hidden="true" /> Passed</span>
+                          : <span className="flex items-center gap-1 text-red-800"><XCircle size={14} aria-hidden="true" /> Failed</span>}
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-3 font-mono text-xs">
+                        <div>
+                          <p className="mb-1 font-sans text-stone-500">Expected</p>
+                          <pre className="overflow-x-auto rounded bg-stone-50 p-2 text-stone-800">{JSON.stringify(tr.expected)}</pre>
+                        </div>
+                        <div>
+                          <p className="mb-1 font-sans text-stone-500">Your output</p>
+                          <pre className="overflow-x-auto rounded bg-stone-50 p-2 text-stone-800">
+                            {tr.error ? <span className="text-red-800">{tr.error}</span> : JSON.stringify(tr.actual)}
+                          </pre>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!stdout && !testResults && <p className="text-stone-500">Run your code to see results here.</p>}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

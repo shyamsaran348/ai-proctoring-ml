@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { HelpCircle, CheckCircle2, RefreshCw, ChevronLeft, ChevronRight, Save, Award } from 'lucide-react';
+import { HelpCircle, CheckCircle2, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button, Card, EmptyState, PageLoader } from '../ui';
+import { cx } from '../ui/format';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
@@ -26,7 +28,7 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
       });
       setAnswers(mapping);
     } catch {
-      setError("Failed to load existing quiz state.");
+      setError("Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -47,199 +49,108 @@ export default function QuizWorkspace({ sessionId, mcqs }) {
       await api.post(`/sessions/${sessionId}/submit_mcqs/`, {
         responses: [{ question_id: qId, selected: optionIdx }]
       });
-    } catch {
+    } catch (err) {
       // Revert state on failure
       setAnswers(prev => ({
         ...prev,
         [qId]: previousAnswer
       }));
-      toast.error("Autosave uplink failed. Please check network connection.");
+      // 409 answers_closed: time is up or the attempt was already submitted.
+      toast.error(err.response?.data?.code === 'answers_closed'
+        ? err.response.data.error
+        : 'Your answer was not saved. Check your connection and choose it again.');
     } finally {
       setSyncing(false);
     }
   };
 
   if (loading) {
-    return (
-      <div className="h-full min-h-[350px] flex items-center justify-center flex-col text-slate-400 bg-slate-900/40 rounded-3xl border border-slate-700/50 backdrop-blur-sm">
-        <div className="w-12 h-12 rounded-full border-4 border-slate-700 border-t-indigo-500 animate-spin mb-4"></div>
-        <p className="text-xs font-black uppercase tracking-widest text-indigo-400">Loading Quiz Question bank...</p>
-      </div>
-    );
+    return <Card className="flex h-full min-h-[320px] items-center justify-center"><PageLoader label="Loading questions…" /></Card>;
   }
 
   if (error) {
     return (
-      <div className="h-full min-h-[350px] flex items-center justify-center flex-col text-rose-400 bg-slate-900/20 rounded-3xl border border-rose-500/30 border-dashed p-8 text-center gap-4">
-        <p className="text-xs font-black uppercase tracking-widest">{error}</p>
-        <button onClick={fetchExistingAnswers} className="px-4 py-2 bg-slate-800 text-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-700">Retry</button>
-      </div>
+      <Card className="flex h-full min-h-[320px] items-center justify-center">
+        <EmptyState title="Your answers could not be loaded" description={error}
+          action={<Button variant="secondary" onClick={fetchExistingAnswers}>Try again</Button>} />
+      </Card>
     );
   }
 
-  if (mcqs.length === 0) {
+  if (!mcqs || mcqs.length === 0) {
     return (
-      <div className="h-full min-h-[350px] flex items-center justify-center flex-col text-slate-400 bg-slate-900/20 rounded-3xl border border-slate-700/50 border-dashed p-8 text-center">
-        <HelpCircle size={48} className="mb-4 opacity-30 text-indigo-500" />
-        <p className="text-xs font-black uppercase tracking-widest">No MCQ Questions allocated for this contest tier.</p>
-      </div>
+      <Card className="flex h-full min-h-[320px] items-center justify-center">
+        <EmptyState icon={HelpCircle} title="No multiple-choice questions" description="This exam has no multiple-choice questions." />
+      </Card>
     );
   }
 
   const currentQuestion = mcqs[currentIdx];
   const totalQuestions = mcqs.length;
-  const answeredCount = Object.keys(answers).filter(k => answers[k] !== undefined && answers[k] !== null).length;
+  const answeredCount = Object.keys(answers).filter((k) => answers[k] !== undefined && answers[k] !== null).length;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full min-h-0 flex-1 text-white">
-      
-      {/* Left Panel: Question Tracker Ledger */}
-      <div className="bg-[#1e293b] rounded-3xl p-6 border border-slate-700/80 shadow-2xl flex flex-col min-h-0 overflow-y-auto custom-scrollbar max-h-[580px]">
-        <div className="flex justify-between items-center mb-6 border-b border-slate-700/60 pb-3 shrink-0">
-          <div>
-            <h3 className="text-xs font-black text-indigo-400 uppercase tracking-widest flex items-center gap-1.5">
-               Quiz Index
-            </h3>
-            <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mt-0.5">Progress tracker</p>
-          </div>
-          <span className="bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full shrink-0">
-            {answeredCount} / {totalQuestions}
-          </span>
+    <div className="grid h-full min-h-0 gap-5 lg:grid-cols-[220px_1fr]">
+      <Card className="flex min-h-0 flex-col p-4">
+        <p className="text-sm font-medium text-stone-900">Questions</p>
+        <p className="text-[13px] text-stone-500 tabular">{answeredCount} of {totalQuestions} answered</p>
+        <div className="mt-3 h-1 overflow-hidden rounded-full bg-stone-100">
+          <div className="h-full bg-accent-600 transition-[width] duration-300" style={{ width: `${(answeredCount / totalQuestions) * 100}%` }} />
         </div>
-
-        {/* Dynamic Bubbles Grid */}
-        <div className="grid grid-cols-4 gap-3 shrink-0">
+        <div className="mt-4 grid grid-cols-5 gap-1.5 overflow-y-auto">
           {mcqs.map((q, idx) => {
             const isCurrent = idx === currentIdx;
             const isAnswered = answers[q.id] !== undefined && answers[q.id] !== null;
             return (
-              <button
-                key={q.id}
-                onClick={() => setCurrentIdx(idx)}
-                className={`aspect-square rounded-2xl font-mono text-xs font-black transition-all border flex items-center justify-center active:scale-90 ${
-                  isCurrent 
-                  ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-600/30' 
-                  : isAnswered 
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
-                    : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700'
-                }`}
-              >
+              <button key={q.id} type="button" onClick={() => setCurrentIdx(idx)}
+                aria-label={`Question ${idx + 1}${isAnswered ? ', answered' : ''}`} aria-current={isCurrent ? 'step' : undefined}
+                className={cx('flex aspect-square items-center justify-center rounded-md border text-[13px] tabular transition-colors',
+                  isCurrent ? 'border-accent-700 bg-accent-700 text-white'
+                    : isAnswered ? 'border-accent-200 bg-accent-50 text-accent-800'
+                      : 'border-stone-200 text-stone-600 hover:bg-stone-50')}>
                 {idx + 1}
               </button>
             );
           })}
         </div>
+        <p className="mt-auto flex items-center gap-1.5 pt-4 text-xs text-stone-500">
+          {syncing ? <><RefreshCw size={12} className="animate-spin" aria-hidden="true" /> Saving…</>
+            : <><CheckCircle2 size={12} className="text-green-700" aria-hidden="true" /> Answers save automatically</>}
+        </p>
+      </Card>
 
-        {/* Progress metrics */}
-        <div className="mt-auto pt-6 border-t border-slate-700/60 space-y-3 shrink-0">
-          <div className="flex justify-between text-[10px] font-black uppercase tracking-wider text-slate-400 leading-none">
-            <span>Connection</span>
-            <span className="text-emerald-400">Autosave Active</span>
-          </div>
-          <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
-            <div 
-              className="h-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.5)] transition-all duration-300"
-              style={{ width: `${(answeredCount / totalQuestions) * 100}%` }}
-            ></div>
-          </div>
-          
-          <div className="flex items-center justify-between text-[9px] font-mono text-slate-500">
-             <span>Status:</span>
-             <span className="flex items-center gap-1">
-                {syncing ? (
-                   <span className="flex items-center gap-1 text-indigo-400 animate-pulse">
-                      <RefreshCw size={10} className="animate-spin" /> Syncing options...
-                   </span>
-                ) : (
-                   <span className="flex items-center gap-1 text-emerald-400">
-                      <CheckCircle2 size={10} /> Sync synchronized
-                   </span>
-                )}
-             </span>
-          </div>
+      <Card className="flex min-h-0 flex-col overflow-y-auto px-6 py-6 sm:px-8">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="text-[13px] text-stone-500 tabular">Question {currentIdx + 1} of {totalQuestions}</p>
+          <p className="text-[13px] text-stone-500">{currentQuestion.marks} mark{currentQuestion.marks === 1 ? '' : 's'}</p>
         </div>
-      </div>
+        <p className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed text-stone-900">{currentQuestion.question_text}</p>
 
-      {/* Right Panel: Interactive Question display & Options Matrix */}
-      <div className="lg:col-span-3 bg-[#1e293b] rounded-3xl p-8 border border-slate-700/80 shadow-2xl flex flex-col min-h-0 overflow-y-auto custom-scrollbar max-h-[580px] relative">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 rounded-full blur-3xl -mr-32 -mt-32"></div>
-
-        {/* Card Header */}
-        <div className="flex justify-between items-center border-b border-slate-700/60 pb-4 mb-6 shrink-0 z-10">
-          <div>
-            <span className="bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[9px] font-black uppercase tracking-[0.2em] px-2.5 py-0.5 rounded-md">
-              Question {currentIdx + 1} of {totalQuestions}
-            </span>
-            <h4 className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-1.5">{currentQuestion.marks} Marks value</h4>
-          </div>
-          {syncing && (
-             <span className="text-[10px] font-mono text-indigo-400 font-bold uppercase animate-pulse flex items-center gap-1 bg-indigo-500/10 px-3 py-1 rounded-xl border border-indigo-500/20">
-                <RefreshCw size={12} className="animate-spin" /> Saving...
-             </span>
-          )}
-        </div>
-
-        {/* Question Text */}
-        <div className="mb-8 shrink-0 z-10">
-          <p className="text-md font-extrabold text-slate-100 leading-relaxed font-sans bg-slate-900/30 p-6 rounded-2xl border border-slate-800/80 shadow-inner whitespace-pre-wrap">
-            {currentQuestion.question_text}
-          </p>
-        </div>
-
-        {/* Options list */}
-        <div className="space-y-4 flex-1 z-10">
+        <fieldset className="mt-6 space-y-2.5">
+          <legend className="sr-only">Choose one answer</legend>
           {currentQuestion.options?.map((opt, optIdx) => {
             const isSelected = answers[currentQuestion.id] === optIdx;
             return (
-              <div 
-                key={optIdx}
-                onClick={() => handleSelectOption(currentQuestion.id, optIdx)}
-                className={`p-5 rounded-2xl border cursor-pointer transition-all duration-300 group hover:scale-[1.01] flex items-center justify-between ${
-                  isSelected 
-                  ? 'bg-indigo-600/90 border-indigo-500 text-white shadow-xl shadow-indigo-900/20' 
-                  : 'bg-slate-900/40 hover:bg-slate-900/60 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div className="flex items-center gap-4 min-w-0 pr-4">
-                  {/* Bubble selector indicator */}
-                  <div className={`w-6 h-6 rounded-full font-mono text-xs font-black uppercase shrink-0 flex items-center justify-center border transition-all ${
-                    isSelected 
-                    ? 'bg-white border-white text-indigo-600' 
-                    : 'bg-slate-800 border-slate-700 text-slate-400 group-hover:border-indigo-500/40'
-                  }`}>
-                    {String.fromCharCode(65 + optIdx)}
-                  </div>
-                  <span className="text-xs font-semibold leading-relaxed truncate">{opt}</span>
-                </div>
-                {isSelected && (
-                   <CheckCircle2 size={18} className="text-white shrink-0 animate-in fade-in zoom-in duration-300" />
-                )}
-              </div>
+              <label key={optIdx}
+                className={cx('flex cursor-pointer items-start gap-3 rounded-md border px-4 py-3 text-sm transition-colors',
+                  isSelected ? 'border-accent-600 bg-accent-50 text-stone-900' : 'border-stone-200 text-stone-700 hover:border-stone-300 hover:bg-stone-50')}>
+                <input type="radio" name={`q-${currentQuestion.id}`} checked={isSelected}
+                  onChange={() => handleSelectOption(currentQuestion.id, optIdx)}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-accent-700" />
+                <span className="w-4 shrink-0 font-medium text-stone-500">{'ABCDEFGH'[optIdx]}</span>
+                <span className="min-w-0 flex-1 leading-relaxed">{opt}</span>
+              </label>
             );
           })}
+        </fieldset>
+
+        <div className="mt-auto flex items-center justify-between border-t border-stone-200 pt-5">
+          <Button variant="secondary" icon={ChevronLeft} disabled={currentIdx === 0}
+            onClick={() => setCurrentIdx((prev) => Math.max(0, prev - 1))}>Previous</Button>
+          <Button variant="secondary" iconRight={ChevronRight} disabled={currentIdx === totalQuestions - 1}
+            onClick={() => setCurrentIdx((prev) => Math.min(totalQuestions - 1, prev + 1))}>Next</Button>
         </div>
-
-        {/* Workspace Footer Navigation */}
-        <div className="flex justify-between items-center border-t border-slate-700/60 pt-6 mt-8 shrink-0 z-10">
-          <button
-            onClick={() => setCurrentIdx(prev => Math.max(0, prev - 1))}
-            disabled={currentIdx === 0}
-            className="px-5 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-slate-900 border border-slate-800 text-slate-300 disabled:cursor-not-allowed rounded-2xl text-xs font-black uppercase tracking-widest transition-all active:scale-95 flex items-center gap-1.5"
-          >
-            <ChevronLeft size={16} /> Previous
-          </button>
-          
-          <button
-            onClick={() => setCurrentIdx(prev => Math.min(totalQuestions - 1, prev + 1))}
-            disabled={currentIdx === totalQuestions - 1}
-            className="px-5 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-slate-900 border border-slate-800 text-slate-300 disabled:cursor-not-allowed rounded-2xl text-xs font-black uppercase tracking-widest transition-all active:scale-95 flex items-center gap-1.5"
-          >
-            Next <ChevronRight size={16} />
-          </button>
-        </div>
-
-      </div>
-
+      </Card>
     </div>
   );
 }

@@ -36,40 +36,30 @@ export const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      {/* Toast Stack Portal */}
-      <div className="fixed top-6 right-6 z-[200] flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+      {/* Toast stack. aria-live so screen readers announce new messages. */}
+      <div aria-live="polite" className="fixed bottom-5 right-5 z-[200] flex w-full max-w-sm flex-col gap-2 pointer-events-none">
         {toasts.map((t) => {
-          let bgClass = 'bg-slate-900/90 text-white border-slate-800';
-          let icon = <Info size={18} className="text-indigo-400 shrink-0" />;
-
-          if (t.type === 'success') {
-            bgClass = 'bg-emerald-950/95 text-emerald-100 border-emerald-800/60';
-            icon = <CheckCircle size={18} className="text-emerald-400 shrink-0" />;
-          } else if (t.type === 'error') {
-            bgClass = 'bg-rose-950/95 text-rose-100 border-rose-800/60';
-            icon = <XCircle size={18} className="text-rose-400 shrink-0" />;
-          } else if (t.type === 'warning') {
-            bgClass = 'bg-amber-950/95 text-amber-100 border-amber-800/60';
-            icon = <AlertTriangle size={18} className="text-amber-400 shrink-0" />;
-          } else if (t.type === 'info') {
-            bgClass = 'bg-slate-900/95 text-slate-100 border-slate-800/60';
-            icon = <Info size={18} className="text-indigo-400 shrink-0" />;
-          }
-
+          const tone = {
+            success: { Icon: CheckCircle, color: 'text-green-700' },
+            error: { Icon: XCircle, color: 'text-red-700' },
+            warning: { Icon: AlertTriangle, color: 'text-amber-700' },
+            info: { Icon: Info, color: 'text-accent-700' },
+          }[t.type] || { Icon: Info, color: 'text-accent-700' };
           return (
             <div
               key={t.id}
-              className={`flex items-start gap-3 p-4 rounded-2xl border backdrop-blur-md shadow-2xl pointer-events-auto animate-in slide-in-from-right-5 duration-300 ${bgClass}`}
+              role={t.type === 'error' ? 'alert' : 'status'}
+              className="pointer-events-auto flex items-start gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3 shadow-lg animate-fade-in"
             >
-              {icon}
-              <div className="flex-1 text-xs font-black uppercase tracking-wider leading-relaxed">
-                {t.message}
-              </div>
+              <tone.Icon size={18} className={`mt-px shrink-0 ${tone.color}`} aria-hidden="true" />
+              <p className="flex-1 text-sm leading-snug text-stone-800">{t.message}</p>
               <button
+                type="button"
                 onClick={() => removeToast(t.id)}
-                className="text-slate-400 hover:text-slate-200 transition-colors shrink-0"
+                aria-label="Dismiss"
+                className="shrink-0 rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           );
