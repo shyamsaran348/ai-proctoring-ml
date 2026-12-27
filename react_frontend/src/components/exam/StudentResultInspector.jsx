@@ -1,374 +1,235 @@
-import React, { useState, useEffect } from 'react';
-import { X, Award, Code, BookOpen, AlertCircle, FileText, CheckCircle2, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { CheckCircle2, XCircle, FileText, ListChecks, Lock } from 'lucide-react';
 import api from '../../services/api';
+import { Alert, Badge, Card, EmptyState, Modal, PageLoader, Segmented } from '../ui';
+import { cx, formatDateTime } from '../ui/format';
+
+function ScoreLine({ label, value, total, note }) {
+  return (
+    <div className="flex items-end justify-between gap-4 rounded-md border border-stone-200 bg-stone-50 px-4 py-3">
+      <div>
+        <p className="text-[13px] text-stone-500">{label}</p>
+        {note && <p className="mt-0.5 text-xs text-stone-500">{note}</p>}
+      </div>
+      <p className="text-xl font-semibold text-stone-900 tabular">
+        {value ?? '—'}<span className="text-sm font-normal text-stone-500"> / {total}</span>
+      </p>
+    </div>
+  );
+}
+
+export function McqResults({ data }) {
+  return (
+    <div className="space-y-4">
+      <ScoreLine label="Multiple choice" value={data.score} total={data.max_score}
+        note={`${data.correct} of ${data.total} correct`} />
+      {!data.released ? (
+        <Alert tone="info" icon={Lock}>
+          Correct answers and explanations are shown after the exam closes
+          {data.release_at ? ` (${formatDateTime(data.release_at)})` : ''}.
+        </Alert>
+      ) : (
+        <ol className="space-y-3">
+          {data.questions.map((q, i) => (
+            <li key={q.id}>
+              <Card className="px-4 py-4">
+                <div className="flex items-start gap-3">
+                  {q.is_correct
+                    ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-green-700" aria-label="Correct" />
+                    : <XCircle size={18} className="mt-0.5 shrink-0 text-red-700" aria-label="Incorrect" />}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-stone-900">
+                      <span className="text-stone-500 tabular">{i + 1}.</span> {q.question_text}
+                    </p>
+                    <ul className="mt-3 space-y-1.5">
+                      {q.options.map((opt, idx) => {
+                        const isAnswer = idx === q.correct_option;
+                        const isChosen = idx === q.selected_option;
+                        return (
+                          <li key={idx} className={cx(
+                            'flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm',
+                            isAnswer ? 'border-green-200 bg-green-50 text-green-900'
+                              : isChosen ? 'border-red-200 bg-red-50 text-red-900'
+                                : 'border-stone-200 text-stone-700',
+                          )}>
+                            <span>{opt}</span>
+                            <span className="shrink-0 text-xs">
+                              {isAnswer && 'Correct answer'}
+                              {isChosen && !isAnswer && 'Your answer'}
+                              {isChosen && isAnswer && ' · your answer'}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {q.selected_option === null && <p className="mt-2 text-xs text-stone-500">Not answered.</p>}
+                    {q.explanation && (
+                      <div className="mt-3 border-l-2 border-accent-200 pl-3 text-[13px] leading-relaxed text-stone-600">
+                        <span className="font-medium text-stone-800">Why: </span>{q.explanation}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+export function EssayResults({ essay }) {
+  const graded = essay.llm_score !== null && essay.llm_score !== undefined;
+  const rubric = essay.evaluation_rubric || {};
+  return (
+    <div className="space-y-4">
+      <ScoreLine label="Written answer" value={graded ? essay.llm_score : null} total={100}
+        note={graded ? 'Graded' : 'Waiting for grading'} />
+      {rubric.rubrics_eval && (
+        <Card className="divide-y divide-stone-100">
+          {Object.entries(rubric.rubrics_eval).map(([key, val]) => (
+            <div key={key} className="px-4 py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-sm font-medium capitalize text-stone-900">{key.replace(/_/g, ' ')}</p>
+                <p className="text-[13px] text-stone-600 tabular">{val.score} / {val.out_of}</p>
+              </div>
+              <div className="mt-2 h-1 overflow-hidden rounded-full bg-stone-100">
+                <div className="h-full bg-accent-600" style={{ width: `${Math.min(100, (val.score / val.out_of) * 100)}%` }} />
+              </div>
+              {val.feedback && <p className="mt-2 text-[13px] leading-relaxed text-stone-600">{val.feedback}</p>}
+            </div>
+          ))}
+        </Card>
+      )}
+      {graded && rubric.grammar_check?.corrections?.length > 0 && (
+        <Card className="px-4 py-4">
+          <p className="text-sm font-medium text-stone-900">Language corrections</p>
+          <ul className="mt-2 space-y-2 text-[13px]">
+            {rubric.grammar_check.corrections.map((c, i) => (
+              <li key={i}><span className="text-red-800 line-through">{c.original}</span> → <span className="text-green-800">{c.correction}</span></li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {rubric.detailed_justification && (
+        <Card className="px-4 py-4">
+          <p className="text-sm font-medium text-stone-900">Grader's comments</p>
+          <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-stone-600">{rubric.detailed_justification}</p>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+export function CodeResults({ submissions }) {
+  const [selected, setSelected] = useState(submissions[0]);
+  return (
+    <div className="grid gap-4 md:grid-cols-[220px_1fr]">
+      <Card as="ul" className="max-h-[480px] divide-y divide-stone-100 overflow-y-auto">
+        {submissions.map((sub, idx) => (
+          <li key={sub.id}>
+            <button type="button" onClick={() => setSelected(sub)}
+              className={cx('w-full px-3 py-2.5 text-left text-sm', selected?.id === sub.id ? 'bg-accent-50' : 'hover:bg-stone-50')}>
+              <span className="flex items-center justify-between">
+                <span className="font-medium text-stone-900">Attempt {submissions.length - idx}</span>
+                <span className="text-[13px] text-stone-600 tabular">{sub.score}/{sub.max_score}</span>
+              </span>
+              <span className="mt-0.5 block text-xs text-stone-500">{sub.language} · {new Date(sub.submitted_at).toLocaleTimeString()}</span>
+            </button>
+          </li>
+        ))}
+      </Card>
+      {selected && (
+        <div className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between">
+            <Badge tone={selected.status === 'accepted' ? 'success' : 'danger'}>{selected.status.replace(/_/g, ' ')}</Badge>
+            <span className="text-sm text-stone-700 tabular">{selected.score} / {selected.max_score} marks</span>
+          </div>
+          {selected.error_message && (
+            <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-xs text-red-900">{selected.error_message}</pre>
+          )}
+          <pre className="max-h-72 overflow-auto rounded-md border border-stone-200 bg-stone-900 p-4 font-mono text-xs leading-relaxed text-stone-100"><code>{selected.code}</code></pre>
+          {selected.test_results?.length > 0 && (
+            <Card as="ul" className="divide-y divide-stone-100">
+              {selected.test_results.map((tr) => (
+                <li key={tr.id} className="px-3 py-2.5 text-[13px]">
+                  <div className="flex items-center gap-2">
+                    {tr.is_passed ? <CheckCircle2 size={14} className="text-green-700" /> : <XCircle size={14} className="text-red-700" />}
+                    <span className="font-medium text-stone-800">{tr.test_case_name}</span>
+                  </div>
+                  {(tr.expected_output || tr.actual_output) && (
+                    <p className="mt-1 truncate font-mono text-xs text-stone-500">
+                      {tr.expected_output && <>expected {tr.expected_output} · </>}got {tr.actual_output || '(nothing)'}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </Card>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function StudentResultInspector({ contestId, studentId, onClose }) {
   const [submissions, setSubmissions] = useState([]);
   const [essay, setEssay] = useState(null);
-  const [activeTab, setActiveTab] = useState('essay'); // essay, code
-  const [selectedSub, setSelectedSub] = useState(null);
+  const [mcq, setMcq] = useState(null);
+  const [tab, setTab] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    fetchGradingData();
-  }, [contestId, studentId]);
-
-  const fetchGradingData = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      
-      // 1. Fetch Session ID for this student
-      const sessRes = await api.get(`/contests/${contestId}/student_session/`, {
-        params: { student_id: studentId }
-      });
-      
-      const sessionData = sessRes.data;
-      
-      // 2. Fetch submissions
-      try {
-        const subRes = await api.get(`/sessions/${sessionData.session_id}/submissions/`);
-        setSubmissions(subRes.data);
-        if (subRes.data.length > 0) {
-          setSelectedSub(subRes.data[0]);
-        }
-      } catch {
-        console.warn("No code submissions found for session:", sessionData.session_id);
-      }
-
-      // 3. Fetch subjective essay if any exists
-      try {
-        const essayRes = await api.get(`/sessions/${sessionData.session_id}/upload_essay/`);
-        setEssay(essayRes.data);
-        setActiveTab('essay');
-      } catch {
-        // No essay found, default to code tab if submissions exist
-        setActiveTab('code');
-      }
-      
+      const { data: session } = await api.get(`/contests/${contestId}/student_session/`, { params: { student_id: studentId } });
+      const sid = session.session_id;
+      const [m, e, s] = await Promise.allSettled([
+        api.get(`/sessions/${sid}/mcq_results/`),
+        api.get(`/sessions/${sid}/upload_essay/`),
+        api.get(`/sessions/${sid}/submissions/`),
+      ]);
+      const mcqData = m.status === 'fulfilled' && m.value.data.total > 0 ? m.value.data : null;
+      const essayData = e.status === 'fulfilled' ? e.value.data : null;
+      const subs = s.status === 'fulfilled' ? s.value.data : [];
+      setMcq(mcqData);
+      setEssay(essayData);
+      setSubmissions(subs);
+      setTab(mcqData ? 'mcq' : essayData ? 'essay' : subs.length ? 'code' : null);
     } catch {
-      setError("No grading evaluation records discovered for this contest.");
+      setError('No results were found for this exam.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [contestId, studentId]);
 
-  if (loading) {
-    return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 backdrop-blur-sm animate-in fade-in duration-300">
-        <div className="bg-slate-900 text-white rounded-3xl p-8 max-w-sm w-full text-center border border-slate-800 shadow-2xl">
-          <div className="w-16 h-16 rounded-full border-4 border-slate-700 border-t-indigo-500 animate-spin mx-auto mb-4"></div>
-          <p className="text-xs font-black uppercase tracking-widest text-indigo-400">Reconstructing Grade Reports...</p>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => { load(); }, [load]);
+
+  const tabs = [
+    mcq && { value: 'mcq', label: 'Multiple choice' },
+    essay && { value: 'essay', label: 'Written answer' },
+    submissions.length > 0 && { value: 'code', label: 'Code' },
+  ].filter(Boolean);
 
   return (
-    <div className="fixed inset-0 z-[100] flex justify-end animate-in fade-in duration-300">
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
-
-      <div className="relative w-full max-w-4xl bg-slate-50 shadow-2xl h-full flex flex-col animate-in slide-in-from-right duration-500 overflow-hidden text-slate-800">
-        
-        {/* Header */}
-        <div className="bg-slate-900 px-8 py-6 flex justify-between items-center text-white shrink-0 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl -mr-32 -mt-32"></div>
-          
-          <div className="relative z-10 flex items-center gap-4">
-            <div className="w-14 h-14 bg-indigo-600/30 rounded-2xl flex items-center justify-center border border-indigo-500/20 shadow-lg text-indigo-400">
-              <Award size={32} />
-            </div>
-            <div>
-              <h2 className="text-xl font-black uppercase tracking-tight">AI Evaluation Report Card</h2>
-              <p className="text-xs font-mono text-indigo-400 font-bold uppercase tracking-widest mt-0.5">Student ID: {studentId}</p>
-            </div>
-          </div>
-
-          <button onClick={onClose} className="p-3 bg-white/10 hover:bg-white/20 rounded-2xl transition-all border border-white/10">
-            <X size={24} />
-          </button>
-        </div>
-
-        {/* Tab switchers */}
-        <div className="bg-slate-900 border-t border-slate-800/80 px-8 py-1 shrink-0 flex items-center gap-6 z-10">
-          {essay && (
-            <button 
-              onClick={() => setActiveTab('essay')}
-              className={`py-3.5 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${
-                activeTab === 'essay' 
-                ? 'border-indigo-400 text-indigo-400 font-extrabold shadow-[0_4px_12px_-4px_rgba(129,140,248,0.5)]' 
-                : 'border-transparent text-slate-400 hover:text-white'
-              }`}
-            >
-              Subjective Rubrics Report
-            </button>
-          )}
-          <button 
-            onClick={() => setActiveTab('code')}
-            className={`py-3.5 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${
-              activeTab === 'code' 
-              ? 'border-indigo-400 text-indigo-400 font-extrabold shadow-[0_4px_12px_-4px_rgba(129,140,248,0.5)]' 
-              : 'border-transparent text-slate-400 hover:text-white'
-            }`}
-          >
-            Coding Submissions
-          </button>
-        </div>
-
-        {/* Workspace Body */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-slate-50 flex flex-col min-h-0">
-          {error ? (
-            <div className="h-full flex items-center justify-center flex-col text-slate-400 py-16 flex-1 text-center max-w-md mx-auto">
-              <AlertCircle size={48} className="mb-4 text-rose-500 animate-pulse" />
-              <p className="text-xs font-black uppercase tracking-widest mb-2">Evaluation Ledger Locked</p>
-              <p className="text-xs font-medium text-slate-500 leading-relaxed">{error}</p>
-            </div>
-          ) : activeTab === 'essay' && essay ? (
-            /* SUBJECTIVE ESSAY RUBRICS INSPECTOR */
-            <div className="space-y-6 animate-in fade-in duration-300">
-              
-              {/* Score ring header */}
-              <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex justify-between items-center relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-48 h-48 bg-indigo-500/5 rounded-full blur-2xl -mr-16 -mt-16"></div>
-                <div>
-                  <span className="bg-indigo-50 border border-indigo-100 text-indigo-600 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">
-                     {essay.llm_score === null || essay.llm_score === undefined ? 'Awaiting Faculty Grading' : 'Graded'}
-                  </span>
-                  <h4 className="text-xl font-black uppercase tracking-tight mt-3 text-slate-900">Subjective Grade Verdict</h4>
-                  <p className="text-xs font-mono text-slate-400 mt-1 truncate max-w-[280px]">File: {(essay.pdf_file_url || '').split('/').pop()}</p>
-                </div>
-                <div className="text-center shrink-0">
-                  <div className="w-24 h-24 rounded-full border-4 border-slate-100 border-t-indigo-600 flex flex-col items-center justify-center bg-slate-900 shadow-xl text-white relative">
-                    <p className="text-3xl font-black text-indigo-400 leading-none">{essay.llm_score ?? '—'}</p>
-                    <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mt-1">/ 100</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Rubric evaluation breakdown */}
-              <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-5">
-                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-                  <Award size={14} className="text-indigo-500" /> Granular Rubrics Evaluator
-                </h4>
-                
-                {essay.evaluation_rubric?.rubrics_eval && Object.entries(essay.evaluation_rubric.rubrics_eval).map(([key, val]) => (
-                  <div key={key} className="space-y-2 bg-slate-50 p-4 rounded-2xl border border-slate-100/50">
-                    <div className="flex justify-between items-end">
-                      <span className="text-xs font-black uppercase text-slate-800 capitalize">{key.replace('_', ' ')}</span>
-                      <span className="text-xs font-black text-indigo-600">{val.score} / {val.out_of} pts</span>
-                    </div>
-                    {/* Progress bar */}
-                    <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-full bg-indigo-600 shadow-[0_0_8px_rgba(79,70,229,0.5)]" style={{ width: `${(val.score / val.out_of) * 100}%` }}></div>
-                    </div>
-                    <p className="text-[11px] font-medium text-slate-500 leading-relaxed mt-1">
-                      {val.feedback}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Grammatical and corrections inspection */}
-              {essay.evaluation_rubric?.grammar_check && essay.llm_score !== null && essay.llm_score !== undefined && (
-                <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
-                  <div className="flex justify-between items-center">
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                      <BookOpen size={14} className="text-slate-400" /> Grammatical Tracebacks
-                    </h4>
-                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                      essay.evaluation_rubric.grammar_check.error_count === 0 ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-amber-50 text-amber-600 border border-amber-100'
-                    }`}>
-                      {essay.evaluation_rubric.grammar_check.error_count} Corrections Generated
-                    </span>
-                  </div>
-
-                  {essay.evaluation_rubric.grammar_check.error_count === 0 ? (
-                    <p className="text-xs text-slate-400 italic">Excellent grammar score! Zero errors flagged by Gemini core.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {essay.evaluation_rubric.grammar_check.corrections?.map((corr, idx) => (
-                        <div key={idx} className="p-3 bg-slate-50 rounded-xl text-xs border border-slate-100 leading-relaxed">
-                          <p className="text-rose-600 font-bold line-through">{corr.original}</p>
-                          <p className="text-emerald-600 font-bold mt-1">→ {corr.correction}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Justification justification */}
-              <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm">
-                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">
-                  AI Evaluator Justification
-                </h4>
-                <p className="text-xs text-slate-600 font-medium leading-relaxed bg-slate-50 p-4 rounded-2xl border border-slate-100 whitespace-pre-wrap">
-                  {essay.evaluation_rubric?.detailed_justification}
-                </p>
-              </div>
-
-            </div>
+    <Modal open onClose={onClose} size="lg" title="Your results"
+      description="Scores for each part of the exam you submitted.">
+      {loading ? <PageLoader label="Loading results…" />
+        : error ? <EmptyState icon={FileText} title="No results yet" description={error} />
+          : tabs.length === 0 ? (
+            <EmptyState icon={ListChecks} title="Nothing to show"
+              description="This attempt has no graded answers yet." />
           ) : (
-            /* CODING SUBMISSIONS MATRIX */
-            submissions.length === 0 ? (
-              <div className="h-full flex items-center justify-center flex-col text-slate-400 py-16 flex-1 text-center">
-                <Code size={48} className="mb-4 opacity-30 text-indigo-500" />
-                <p className="text-xs font-black uppercase tracking-widest">No code submissions logged for this exam session.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 h-full min-h-0 flex-1">
-                {/* Left Attempts Column */}
-                <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col min-h-0 overflow-y-auto custom-scrollbar max-h-[580px]">
-                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">
-                     Submissions Log ({submissions.length})
-                  </h3>
-                  <div className="space-y-3">
-                    {submissions.map((sub, idx) => {
-                       const isSelected = selectedSub?.id === sub.id;
-                       const isPassed = sub.status === 'accepted';
-                       return (
-                          <div 
-                             key={sub.id}
-                             onClick={() => setSelectedSub(sub)}
-                             className={`p-4 rounded-2xl border cursor-pointer transition-all duration-300 group hover:scale-[1.02] ${
-                                isSelected 
-                                ? 'bg-slate-900 border-slate-900 text-white shadow-xl shadow-slate-200' 
-                                : 'bg-slate-50 hover:bg-slate-100/70 border-slate-100 text-slate-700'
-                             }`}
-                          >
-                             <div className="flex justify-between items-start mb-2">
-                                <div className="flex items-center gap-2">
-                                   {isPassed ? (
-                                      <CheckCircle2 size={16} className={isSelected ? 'text-indigo-400' : 'text-emerald-500'} />
-                                   ) : (
-                                      <AlertCircle size={16} className={isSelected ? 'text-rose-400' : 'text-rose-500'} />
-                                   )}
-                                   <span className={`text-[10px] font-black uppercase tracking-wider ${isSelected ? 'text-indigo-400 font-extrabold' : 'text-slate-500'}`}>
-                                      Attempt #{submissions.length - idx}
-                                   </span>
-                                </div>
-                                <span className="text-[9px] font-mono opacity-60 font-bold">
-                                   {new Date(sub.submitted_at).toLocaleTimeString()}
-                                </span>
-                             </div>
-                             
-                             <div className="flex justify-between items-end mt-4">
-                                <span className={`text-[9px] font-mono font-black uppercase px-2 py-0.5 rounded ${
-                                   isSelected ? 'bg-slate-800 text-indigo-300' : 'bg-slate-200/50 text-slate-600'
-                                }`}>
-                                   {sub.language}
-                                </span>
-                                <span className={`text-xs font-black ${isPassed ? (isSelected ? 'text-emerald-300' : 'text-emerald-600') : (isSelected ? 'text-rose-300' : 'text-rose-600')}`}>
-                                   {sub.score} / {sub.max_score} pts
-                                </span>
-                             </div>
-                          </div>
-                       );
-                    })}
-                  </div>
-                </div>
-
-                {/* Right Submission Detail Column */}
-                <div className="lg:col-span-2 flex flex-col gap-6 min-h-0 overflow-y-auto custom-scrollbar max-h-[580px]">
-                  {selectedSub && (
-                    <div className="space-y-6">
-                      
-                      {/* Verdict banner */}
-                      <div className={`p-6 rounded-[32px] border ${
-                         selectedSub.status === 'accepted' 
-                         ? 'bg-emerald-50 border-emerald-100 text-emerald-800' 
-                         : 'bg-rose-50 border-rose-100 text-rose-800'
-                      }`}>
-                         <div className="flex justify-between items-start">
-                            <div>
-                               <h4 className="text-[10px] font-black uppercase tracking-widest opacity-60 mb-1">Grading Verdict</h4>
-                               <p className="text-lg font-black uppercase tracking-tight">
-                                  {selectedSub.status.replace(/_/g, ' ')}
-                               </p>
-                            </div>
-                            <div className="text-right">
-                               <p className="text-2xl font-black">{selectedSub.score} / {selectedSub.max_score} pts</p>
-                               <p className="text-[8px] font-black uppercase tracking-widest opacity-60 mt-0.5">Awarded Marks</p>
-                            </div>
-                         </div>
-                         {selectedSub.error_message && (
-                            <div className="mt-4 p-4 bg-slate-900 text-rose-300 rounded-2xl font-mono text-[10px] overflow-x-auto leading-relaxed border border-slate-800 shadow-inner">
-                               {selectedSub.error_message}
-                            </div>
-                         )}
-                      </div>
-
-                      {/* Code pre */}
-                      <div className="bg-slate-900 rounded-[32px] p-6 text-white border border-slate-800 shadow-xl flex flex-col">
-                         <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <Code size={14} /> Submitted Solution Source
-                         </h4>
-                         <pre className="p-5 bg-slate-950/80 rounded-2xl font-mono text-[11px] overflow-x-auto border border-slate-800/50 leading-relaxed text-slate-300 max-h-72 overflow-y-auto custom-scrollbar">
-                            <code>{selectedSub.code}</code>
-                         </pre>
-                      </div>
-
-                      {/* Test case breakdown */}
-                      <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col">
-                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <ChevronRight size={14} className="text-indigo-500" /> Granular Grader Ledger
-                         </h4>
-                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {selectedSub.test_results?.map((tr) => {
-                               const isPrivate = tr.test_case_name.toLowerCase().includes('private') || tr.test_case_name.toLowerCase().includes('stress');
-                               return (
-                                  <div 
-                                     key={tr.id}
-                                     className={`p-4 rounded-2xl border transition-all duration-300 ${
-                                        tr.is_passed 
-                                        ? 'bg-emerald-50/20 border-emerald-100/50' 
-                                        : 'bg-rose-50/20 border-rose-100/50'
-                                     }`}
-                                  >
-                                     <div className="flex justify-between items-start mb-3">
-                                        <div className="flex items-center gap-2">
-                                           {tr.is_passed ? (
-                                              <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                                           ) : (
-                                              <AlertCircle size={14} className="text-rose-500 shrink-0" />
-                                           )}
-                                           <span className="text-[10px] font-black uppercase text-slate-800 tracking-tight truncate max-w-[120px]">{tr.test_case_name}</span>
-                                        </div>
-                                        <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded shrink-0 ${
-                                           isPrivate ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
-                                        }`}>
-                                           {isPrivate ? 'Private' : 'Sample'}
-                                        </span>
-                                     </div>
-
-                                     <div className="mt-2 space-y-1.5 text-[9px] font-mono text-slate-600 bg-white/60 p-3 rounded-xl border border-slate-100/30">
-                                        {tr.input_data && (
-                                           <p className="truncate"><span className="font-black text-slate-400 uppercase tracking-wider text-[8px] mr-1">Input:</span> {tr.input_data}</p>
-                                        )}
-                                        {tr.expected_output && (
-                                           <p className="truncate"><span className="font-black text-slate-400 uppercase tracking-wider text-[8px] mr-1">Expected:</span> {tr.expected_output}</p>
-                                        )}
-                                        <p className="truncate"><span className="font-black text-slate-400 uppercase tracking-wider text-[8px] mr-1">Actual:</span> {tr.actual_output || 'null'}</p>
-                                        {tr.error_message && (
-                                           <p className="text-rose-600 font-bold overflow-x-auto mt-1 leading-normal border-t border-rose-100/30 pt-1">{tr.error_message}</p>
-                                        )}
-                                     </div>
-                                  </div>
-                               );
-                            })}
-                         </div>
-                      </div>
-
-                    </div>
-                  )}
-                </div>
-
-              </div>
-            )
+            <div className="space-y-5">
+              {tabs.length > 1 && <Segmented ariaLabel="Section" options={tabs} value={tab} onChange={setTab} />}
+              {tab === 'mcq' && mcq && <McqResults data={mcq} />}
+              {tab === 'essay' && essay && <EssayResults essay={essay} />}
+              {tab === 'code' && <CodeResults submissions={submissions} />}
+            </div>
           )}
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

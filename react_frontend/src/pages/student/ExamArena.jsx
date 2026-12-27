@@ -8,7 +8,9 @@ import SafeZoneHud from '../../components/exam/SafeZoneHud';
 import CodeEditor from '../../components/exam/CodeEditor';
 import EssayWorkspace from '../../components/exam/EssayWorkspace';
 import QuizWorkspace from '../../components/exam/QuizWorkspace';
-import { Shield, BrainCircuit, Activity, Clock, AlertTriangle, Lock, EyeOff, BookOpen, Calculator, ShieldCheck } from 'lucide-react';
+import { Clock, AlertTriangle, Lock, EyeOff, Calculator, ShieldCheck, X } from 'lucide-react';
+import { Brand, Button, Card, EmptyState, IconButton, PageLoader, Segmented } from '../../components/ui';
+import { cx } from '../../components/ui/format';
 import { useToast } from '../../context/ToastContext';
 import ConfirmModal from '../../components/exam/ConfirmModal';
 
@@ -295,398 +297,255 @@ export default function ExamArena() {
 
 
   if (isLoading) {
-    return <div className="min-h-screen flex items-center justify-center bg-gray-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div></div>;
+    return <div className="min-h-screen bg-stone-50 pt-[20vh]"><PageLoader label="Opening your exam…" /></div>;
   }
 
   if (!isVerified) {
     return <PreFlightCheck sessionId={sessionId} onVerified={handleBiometricComplete} />;
   }
 
+  const examTitle = sessionData?.contest_title || sessionData?.problem?.title || 'Exam';
+  const lowTime = timeLeft <= 300;
+
   if (!isArenaActive) {
     return (
-      <div className="fixed inset-0 bg-slate-950 flex items-center justify-center p-6 z-[60] overflow-y-auto">
-        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 max-w-lg w-full rounded-3xl p-10 shadow-2xl text-center text-white">
-          <div className="w-20 h-20 bg-indigo-600/30 text-indigo-400 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg border border-indigo-500/20">
-            <Shield size={40} className="animate-pulse" />
-          </div>
-          
-          <h2 className="text-3xl font-black mb-3 uppercase tracking-tight">
-            Ready to Begin
-          </h2>
-          <p className="text-slate-300 font-medium mb-8 leading-relaxed text-sm">
-            Your identity has been verified. The exam opens in full screen when you start,
-            and the timer begins then.
-          </p>
-
-          <div className="bg-slate-950/60 rounded-2xl p-5 mb-8 border border-white/5 text-left text-xs font-semibold text-slate-400 leading-relaxed space-y-2">
-            <div className="flex items-center gap-2 text-indigo-400 font-bold uppercase tracking-wider mb-1">
-              <Activity size={12} /> During the exam:
-            </div>
-            <div>• Stay in full screen for the whole exam.</div>
-            <div>• Your camera and microphone are monitored for gaze, presence and noise.</div>
-            <div>• Leaving full screen or switching tabs is recorded as a violation.</div>
-          </div>
-
-          <button
-            onClick={handleActivateArena}
-            className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-black text-sm uppercase tracking-[0.15em] hover:bg-indigo-500 transition-all active:scale-95 shadow-xl shadow-indigo-900/30"
-          >
-            Start Exam
-          </button>
+      <div className="min-h-screen bg-stone-50 px-4 py-16">
+        <div className="mx-auto max-w-lg">
+          <Brand className="mb-8 justify-center" />
+          <Card className="px-7 py-7">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-green-800">
+              <ShieldCheck size={15} aria-hidden="true" /> Identity confirmed
+            </p>
+            <h1 className="mt-2 font-serif text-2xl font-semibold text-stone-900">{examTitle}</h1>
+            <p className="mt-1 text-sm text-stone-600">
+              You have <span className="font-medium text-stone-900 tabular">{formatTime(timeLeft)}</span>. The timer starts when you press Start, and the exam opens in full screen.
+            </p>
+            <ul className="mt-6 space-y-2.5 border-t border-stone-200 pt-5 text-sm text-stone-700">
+              <li className="flex gap-2.5"><span className="text-stone-400">1.</span>Stay in full screen until you submit.</li>
+              <li className="flex gap-2.5"><span className="text-stone-400">2.</span>Keep your face in view. Your camera and microphone are monitored.</li>
+              <li className="flex gap-2.5"><span className="text-stone-400">3.</span>Switching tabs, leaving full screen and copy-paste are recorded.</li>
+              <li className="flex gap-2.5"><span className="text-stone-400">4.</span>Answers save as you go. When time runs out, the exam is submitted for you.</li>
+            </ul>
+            <Button size="lg" className="mt-7 w-full" onClick={handleActivateArena}>Start exam</Button>
+          </Card>
         </div>
       </div>
     );
   }
 
+  const hasCode = sessionData?.contest_type !== 'mcq' && sessionData?.contest_type !== 'descriptive';
+  const workspaceTabs = [
+    hasCode && { value: 'code', label: 'Coding' },
+    sessionData?.contest_type === 'hybrid' && { value: 'quiz', label: 'Multiple choice' },
+    sessionData?.contest_type === 'hybrid' && { value: 'essay', label: 'Written answer' },
+  ].filter(Boolean);
+
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col font-sans relative">
-       {/* Sentinel Boundary Feedback - Global Overlay */}
-       <div className={`fixed inset-0 pointer-events-none transition-all duration-1000 z-50 ${riskData.risk >= 0.7 ? 'bg-red-500/10' : 'bg-transparent'}`}>
-          {riskData.risk >= 0.9 && (
-             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.3em] flex flex-col items-center gap-1 shadow-2xl animate-pulse">
-                <div className="flex items-center gap-2">
-                   <AlertTriangle size={14} /> Critical Risk - Monitor Intervening
-                </div>
-                <div className="text-[8px] opacity-80 tracking-widest bg-black/20 px-2 py-0.5 rounded-full">
-                   Reason: {riskData.violation?.replace(/_/g, ' ') || 'Repeated unusual activity'}
-                </div>
-             </div>
-          )}
-       </div>
+    <div className="flex h-screen flex-col bg-stone-100">
+      {riskData.risk >= 0.9 && (
+        <div role="alert" className="flex items-center justify-center gap-2 bg-red-700 px-4 py-1.5 text-[13px] text-white">
+          <AlertTriangle size={14} aria-hidden="true" />
+          A proctor has been alerted: {riskData.violation?.replace(/_/g, ' ') || 'repeated unusual activity'}.
+        </div>
+      )}
 
-       {/* Iron Curtain: Focus Lock Modal */}
-       {isLocked && (
-          <div className="fixed inset-0 z-[100] bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-6 animate-in fade-in duration-300">
-             <div className="bg-white max-w-md w-full rounded-3xl p-10 shadow-3xl text-center border border-slate-200">
-                <div className="w-20 h-20 bg-red-100 text-red-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-sm">
-                   {isPaused ? <Lock size={40} /> : <EyeOff size={40} />}
+      {/* Lock screen: tab switch or proctor pause */}
+      {isLocked && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-stone-900/70 p-6 animate-fade-in">
+          <Card className="w-full max-w-md px-7 py-7 shadow-xl">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-700">
+              {isPaused ? <Lock size={20} aria-hidden="true" /> : <EyeOff size={20} aria-hidden="true" />}
+            </div>
+            <h2 className="mt-4 text-lg font-semibold text-stone-900">{isPaused ? 'Your exam is paused' : 'Come back to the exam'}</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+              {isPaused
+                ? 'A proctor paused your exam. Your timer is stopped. Please wait here; it will continue when they resume it.'
+                : 'You left the exam window. This has been recorded. Switching tabs or windows is not allowed.'}
+            </p>
+            {lockReason && <p className="mt-4 rounded-md bg-stone-50 px-3 py-2 font-mono text-xs text-stone-500">{lockReason}</p>}
+            {!isPaused && (
+              <Button className="mt-6 w-full" onClick={() => { setIsLocked(false); setLockReason(null); }}>Return to the exam</Button>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <header className="relative z-20 flex h-14 shrink-0 items-center justify-between border-b border-stone-200 bg-white px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <Brand className="shrink-0 [&>div:last-child]:hidden sm:[&>div:last-child]:block" />
+          <span className="h-5 w-px bg-stone-200" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-stone-900">{examTitle}</p>
+            <p className="flex items-center gap-1.5 text-xs text-stone-500">
+              <span className={cameraConnected ? 'h-1.5 w-1.5 rounded-full bg-green-600' : 'h-1.5 w-1.5 rounded-full bg-amber-500'} aria-hidden="true" />
+              {cameraConnected ? 'Monitoring on' : 'Monitoring reconnecting'}
+            </p>
+          </div>
+        </div>
+
+        <div role="timer" aria-live="off" aria-label="Time left"
+          className={cx('absolute left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-md border px-3 py-1.5',
+            lowTime ? 'border-red-200 bg-red-50 text-red-800' : 'border-stone-200 bg-stone-50 text-stone-900')}>
+          <Clock size={15} aria-hidden="true" className={lowTime ? '' : 'text-stone-500'} />
+          <span className="font-mono text-base font-medium tabular">{formatTime(timeLeft)}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" icon={Calculator} onClick={() => setIsCalcOpen(!isCalcOpen)}>Calculator</Button>
+          <Button size="sm" onClick={handleFinalizeAttempt}>Submit exam</Button>
+        </div>
+      </header>
+
+      {problemsList.length > 1 && (
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-stone-200 bg-white px-5 py-2">
+          {problemsList.map((p, idx) => (
+            <button key={p.id} type="button" onClick={() => setActiveProblemId(p.id)}
+              className={cx('whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors',
+                activeProblemId === p.id ? 'bg-stone-100 font-medium text-stone-900' : 'text-stone-600 hover:bg-stone-50')}>
+              {idx + 1}. {p.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <main className="flex min-h-0 flex-1">
+        {/* Left: problem and monitoring */}
+        <aside className="flex w-[400px] shrink-0 flex-col overflow-y-auto border-r border-stone-200 bg-white">
+          <div className="flex-1 px-6 py-6">
+            {problem ? (
+              <div className="space-y-5">
+                <div>
+                  <h2 className="font-serif text-xl font-semibold text-stone-900">{problem.title}</h2>
+                  <p className="mt-1 text-[13px] capitalize text-stone-500">{problem.difficulty} · {problem.points} points</p>
                 </div>
-                <h2 className="text-2xl font-black text-slate-900 mb-2 uppercase tracking-tight">
-                   {isPaused ? 'Exam Paused' : 'Return to the Exam'}
-                </h2>
-                <p className="text-slate-500 font-medium mb-8 leading-relaxed">
-                   {isPaused 
-                     ? 'A proctor has manually paused your session. Please wait for the "RESUME" signal.'
-                     : 'You left the exam window. Switching tabs or windows is not allowed and has been recorded.'}
+                <div className="whitespace-pre-wrap text-sm leading-relaxed text-stone-700">{problem.problem_statement || problem.description}</div>
+                {problem.input_format && (
+                  <section><h3 className="mb-1 text-[13px] font-semibold text-stone-900">Input</h3>
+                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-stone-600">{problem.input_format}</p></section>
+                )}
+                {problem.output_format && (
+                  <section><h3 className="mb-1 text-[13px] font-semibold text-stone-900">Output</h3>
+                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-stone-600">{problem.output_format}</p></section>
+                )}
+                {problem.sample_input && (
+                  <section><h3 className="mb-1 text-[13px] font-semibold text-stone-900">Sample input</h3>
+                    <pre className="overflow-x-auto rounded-md bg-stone-50 p-3 font-mono text-xs text-stone-800">{problem.sample_input}</pre></section>
+                )}
+                {problem.sample_output && (
+                  <section><h3 className="mb-1 text-[13px] font-semibold text-stone-900">Sample output</h3>
+                    <pre className="overflow-x-auto rounded-md bg-stone-50 p-3 font-mono text-xs text-stone-800">{problem.sample_output}</pre></section>
+                )}
+              </div>
+            ) : activeProblemId ? (
+              <PageLoader label="Loading the problem…" />
+            ) : (
+              <div className="py-6">
+                <h2 className="font-serif text-xl font-semibold text-stone-900">{examTitle}</h2>
+                <p className="mt-2 text-sm text-stone-600">
+                  {sessionData?.contest_type === 'mcq' || sessionData?.contest_type === 'descriptive'
+                    ? 'Answer the questions on the right. Your answers save as you go.'
+                    : 'No coding problem is assigned to this exam.'}
                 </p>
-                
-                <div className="bg-red-50 border border-red-100 rounded-xl px-4 py-3 mb-8">
-                   <p className="text-[10px] font-black text-red-600 uppercase tracking-widest mb-1">Incident Token</p>
-                   <code className="text-xs font-mono font-bold text-red-700">{lockReason}</code>
-                </div>
-
-                {!isPaused && (
-                   <button 
-                      onClick={() => { setIsLocked(false); setLockReason(null); }}
-                      className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-slate-800 transition-all active:scale-95 shadow-xl shadow-slate-200"
-                   >
-                      Return to Exam
-                   </button>
-                )}
-             </div>
-          </div>
-       )}
-
-       {/* Arena Navbar */}
-       <header className="bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center shadow-md grow-0 z-20">
-          <div className="flex items-center space-x-3">
-             <div className="bg-indigo-600 p-2.5 rounded-xl text-white shadow-lg shadow-indigo-100">
-                <BrainCircuit size={24} />
-             </div>
-             <div>
-               <h1 className="text-xl font-black text-slate-800 tracking-tight leading-tight uppercase">
-                 {sessionData?.contest_title || sessionData?.problem?.title || 'Exam'}
-               </h1>
-               <div className="flex items-center gap-2 mt-0.5">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                  <p className="text-[10px] text-emerald-600 font-black uppercase tracking-[0.2em]">Proctoring on</p>
-               </div>
-             </div>
-          </div>
-          
-          {/* Central Timer HUD */}
-          <div className="absolute left-1/2 -translate-x-1/2 flex items-center bg-slate-900 text-white px-6 py-2 rounded-2xl shadow-xl border border-slate-700">
-            <Clock size={16} className="mr-3 text-indigo-400" />
-            <span className="font-mono text-xl font-black tracking-widest">{formatTime(timeLeft)}</span>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center space-x-4">
-             <button
-               onClick={() => setIsCalcOpen(!isCalcOpen)}
-               className="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest shadow-md transition-all active:scale-95 flex items-center gap-2"
-             >
-               <Calculator size={14} className="text-indigo-400" /> Calc
-             </button>
-             <button 
-               className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 transition-all active:scale-95"
-               onClick={handleFinalizeAttempt}
-             >
-               Finalize Attempt
-             </button>
-             <div className="flex items-center bg-slate-50 text-slate-500 font-mono text-[10px] px-3 py-1.5 rounded-lg border border-slate-200">
-               ID: {sessionId.split('-')[0]}
-             </div>
+          <div className="space-y-4 border-t border-stone-200 bg-stone-50 px-5 py-5">
+            <WebcamWidget sessionId={sessionId} onRiskUpdate={handleRiskUpdate} onError={handleCameraError} />
+            <SafeZoneHud riskScore={riskData.risk} violationType={riskData.violation} connected={cameraConnected} />
+            <ExamAIBriefing riskData={riskData} connected={cameraConnected} />
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-stone-700">Recorded events</p>
+              {securityLogs.length === 0 ? (
+                <p className="text-[13px] text-stone-500">None so far.</p>
+              ) : (
+                <ul className="max-h-40 space-y-1 overflow-y-auto">
+                  {securityLogs.map((log) => (
+                    <li key={log.id} className="flex items-center justify-between rounded border border-stone-200 bg-white px-2.5 py-1.5 text-xs">
+                      <span className="capitalize text-stone-700">{String(log.type).replace(/_/g, ' ').toLowerCase()}</span>
+                      <span className="text-stone-400 tabular">{log.timestamp}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
-       </header>
+        </aside>
 
-       {/* Problems Switcher Tabs (For Multi-problem contests) */}
-       {problemsList.length > 1 && (
-         <div className="bg-white border-b border-slate-200 px-6 py-3 flex gap-3 z-10 shadow-sm shrink-0">
-           {problemsList.map((p, idx) => {
-             const isActive = activeProblemId === p.id;
-             return (
-               <button
-                 key={p.id}
-                 onClick={() => setActiveProblemId(p.id)}
-                 className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
-                   isActive
-                     ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100'
-                     : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100'
-                 }`}
-               >
-                 Problem {idx + 1}: {p.title}
-               </button>
-             );
-           })}
-         </div>
-       )}
-
-       {/* Workspace Matrix */}
-       <main className="flex-1 flex overflow-hidden">
-          
-          {/* Left Panel: Problem Descriptor & AI Security Stack */}
-          <div className="w-[450px] bg-white border-r border-gray-200 flex flex-col shadow-lg shrink-0 overflow-y-auto">
-             
-             {/* Problem Content */}
-             <div className="p-8 border-b border-gray-100 flex-1">
-                <h2 className="text-2xl font-extrabold text-gray-900 mb-6 flex items-center">
-                   <Shield className="mr-3 text-emerald-500" size={28}/> Problem
-                </h2>
-                {problem ? (
-                  <div className="space-y-6">
-                    <div>
-                      <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">{problem.title}</h3>
-                      <p className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">{problem.difficulty} • {problem.points} points</p>
-                    </div>
-                    <div className="prose prose-indigo prose-sm text-gray-700 leading-relaxed font-medium whitespace-pre-wrap">
-                       {problem.problem_statement || problem.description}
-                    </div>
-                    {problem.input_format && (
-                      <div>
-                        <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-1">Input Format</h4>
-                        <p className="text-xs font-medium text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">{problem.input_format}</p>
-                      </div>
-                    )}
-                    {problem.output_format && (
-                      <div>
-                        <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-1">Output Format</h4>
-                        <p className="text-xs font-medium text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">{problem.output_format}</p>
-                      </div>
-                    )}
-                    {problem.sample_input && (
-                      <div>
-                        <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-1">Sample Input</h4>
-                        <pre className="text-xs font-mono bg-slate-900 text-slate-100 p-3 rounded-xl overflow-x-auto">{problem.sample_input}</pre>
-                      </div>
-                    )}
-                    {problem.sample_output && (
-                      <div>
-                        <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-1">Sample Output</h4>
-                        <pre className="text-xs font-mono bg-slate-900 text-slate-100 p-3 rounded-xl overflow-x-auto">{problem.sample_output}</pre>
-                      </div>
-                    )}
-                  </div>
-                ) : activeProblemId ? (
-                  <div className="py-20 text-center text-slate-400 animate-pulse">Loading problem descriptor...</div>
-                ) : (
-                  <div className="py-16 text-center text-slate-400 text-sm font-medium">
-                    {sessionData?.contest_type === 'mcq' || sessionData?.contest_type === 'descriptive'
-                      ? 'Answer the questions in the workspace on the right.'
-                      : 'No coding problem is assigned to this exam.'}
-                  </div>
-                )}
-             </div>
-
-             {/* AI Proctoring Stack Widget */}
-             <div className="bg-gray-50 p-6 flex flex-col space-y-6 shrink-0 relative">
-                <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-gray-300 to-transparent"></div>
-                
-                <h3 className="font-black text-slate-400 text-[10px] tracking-widest uppercase mb-1 flex items-center gap-2">
-                   <Activity size={14} className="text-indigo-500" /> Live Dynamics Stack
-                </h3>
-                
-                <WebcamWidget 
-                   sessionId={sessionId} 
-                   onRiskUpdate={handleRiskUpdate} 
-                   onError={handleCameraError} 
-                />
-
-                <ExamAIBriefing 
-                   riskData={riskData} 
-                   connected={cameraConnected} 
-                />
-
-                <SafeZoneHud 
-                   riskScore={riskData.risk} 
-                   violationType={riskData.violation} 
-                   connected={cameraConnected} 
-                />
-
-                {/* Security activity log */}
-                <div className="mt-4 pt-4 border-t border-gray-200">
-                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center justify-between">
-                      Security History
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                   </h4>
-                   <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
-                      {securityLogs.length === 0 ? (
-                         <div className="text-[10px] text-slate-400 italic font-medium px-2 py-4 bg-white rounded-xl border border-dashed border-slate-200 text-center">
-                            No incidents recorded in current duration.
-                         </div>
-                      ) : (
-                         securityLogs.map(log => (
-                            <div key={log.id} className="flex items-center justify-between bg-white px-3 py-2.5 rounded-xl border border-slate-100 shadow-sm animate-in slide-in-from-left-2">
-                               <div className="flex items-center gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></div>
-                                  <span className="text-[10px] font-black text-slate-700 uppercase tracking-tight">{log.type}</span>
-                                </div>
-                               <span className="text-[9px] text-slate-400 font-mono font-bold">{log.timestamp}</span>
-                            </div>
-                         ))
-                      )}
-                   </div>
-                </div>
-             </div>
+        {/* Right: workspace */}
+        <div className="flex min-h-0 flex-1 flex-col p-5">
+          {workspaceTabs.length > 1 && (
+            <Segmented ariaLabel="Workspace" className="mb-4 self-start" value={activeWorkspaceTab}
+              onChange={setActiveWorkspaceTab} options={workspaceTabs} />
+          )}
+          <div className="min-h-0 flex-1">
+            {activeWorkspaceTab === 'code' && (activeProblemId ? (
+              <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
+            ) : (
+              <Card className="flex h-full min-h-[320px] items-center justify-center">
+                <EmptyState title="No coding problems" description="This exam has no coding problems assigned." />
+              </Card>
+            ))}
+            {activeWorkspaceTab === 'essay' && (
+              <EssayWorkspace sessionId={sessionId} problemId={activeProblemId} descriptiveQuestions={sessionData?.descriptive_questions || []} />
+            )}
+            {activeWorkspaceTab === 'quiz' && <QuizWorkspace sessionId={sessionId} mcqs={sessionData?.mcqs || []} />}
           </div>
+        </div>
+      </main>
 
-          {/* Right Panel: The Code Arena / Subjective Grader Workspace / MCQ Quiz Workspace */}
-          <div className="flex-1 p-6 flex flex-col min-h-0">
-             {/* Workspace tab selector (only visible for multi-tab contests) */}
-             {sessionData?.contest_type !== 'mcq' && sessionData?.contest_type !== 'descriptive' && (
-                <div className="flex bg-slate-200/60 p-1 rounded-2xl self-start mb-4 border border-slate-300/30 gap-1 shrink-0">
-                   <button 
-                      onClick={() => setActiveWorkspaceTab('code')}
-                      className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                         activeWorkspaceTab === 'code' 
-                         ? 'bg-slate-900 text-white shadow-md' 
-                         : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                   >
-                      Coding Workspace
-                   </button>
-                   {sessionData?.contest_type === 'hybrid' && (
-                      <button 
-                         onClick={() => setActiveWorkspaceTab('quiz')}
-                         className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                            activeWorkspaceTab === 'quiz' 
-                            ? 'bg-slate-900 text-white shadow-md' 
-                            : 'text-slate-600 hover:text-slate-900'
-                         }`}
-                      >
-                         Multiple Choice Quiz
-                      </button>
-                   )}
-                   {sessionData?.contest_type === 'hybrid' && (
-                   <button 
-                      onClick={() => setActiveWorkspaceTab('essay')}
-                      className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                         activeWorkspaceTab === 'essay' 
-                         ? 'bg-slate-900 text-white shadow-md' 
-                         : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                   >
-                      Subjective Upload & AI Rubric
-                   </button>
-                   )}
-                </div>
-             )}
-
-             <div className="flex-1 min-h-0">
-                {activeWorkspaceTab === 'code' && (activeProblemId ? (
-                   <CodeEditor sessionId={sessionId} problemId={activeProblemId} />
-                ) : (
-                   <div className="h-full min-h-[350px] flex items-center justify-center text-center rounded-2xl border border-dashed border-slate-300 bg-white text-slate-400 text-xs font-black uppercase tracking-widest p-8">
-                      No coding problems have been assigned to this exam yet.
-                   </div>
-                ))}
-                {activeWorkspaceTab === 'essay' && (
-                   <EssayWorkspace 
-                      sessionId={sessionId} 
-                      problemId={activeProblemId} 
-                      descriptiveQuestions={sessionData?.descriptive_questions || []} 
-                   />
-                )}
-                {activeWorkspaceTab === 'quiz' && (
-                   <QuizWorkspace sessionId={sessionId} mcqs={sessionData?.mcqs || []} />
-                )}
-             </div>
+      {isCalcOpen && (
+        <div className="fixed bottom-5 right-5 z-50 w-64 rounded-lg border border-stone-200 bg-white p-4 shadow-xl animate-fade-in">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[13px] font-medium text-stone-700">Calculator</span>
+            <IconButton icon={X} size={14} label="Close calculator" onClick={() => setIsCalcOpen(false)} className="h-7 w-7" />
           </div>
+          <div className="mb-3 min-h-[44px] overflow-x-auto rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-right font-mono text-lg text-stone-900 tabular">
+            {calcExpression || '0'}
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {['C', '(', ')', '/', '7', '8', '9', '*', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '←', '='].map((char) => {
+              const handleBtnClick = () => {
+                if (char === 'C') {
+                  setCalcExpression('');
+                } else if (char === '=') {
+                  try {
+                    const sanitized = calcExpression.replace(/[^0-9+\-*/().]/g, '');
+                    const result = Function(`"use strict"; return (${sanitized})`)();
+                    setCalcExpression(String(result));
+                  } catch {
+                    setCalcExpression('Error');
+                  }
+                } else if (char === '←') {
+                  setCalcExpression((prev) => prev.slice(0, -1));
+                } else {
+                  setCalcExpression((prev) => (prev === 'Error' ? char : prev + char));
+                }
+              };
+              return (
+                <button key={char} type="button" onClick={handleBtnClick}
+                  aria-label={char === '←' ? 'Backspace' : char === 'C' ? 'Clear' : char}
+                  className={cx('h-9 rounded-md text-sm font-medium transition-colors',
+                    char === '=' ? 'bg-accent-700 text-white hover:bg-accent-800'
+                      : ['/', '*', '-', '+', 'C', '(', ')', '←'].includes(char) ? 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                        : 'border border-stone-200 bg-white text-stone-900 hover:bg-stone-50')}>
+                  {char}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-       </main>
-
-       {/* Floating Calculator Overlay */}
-       {isCalcOpen && (
-         <div className="fixed bottom-6 right-6 bg-slate-900 text-white p-5 rounded-2xl shadow-2xl border border-slate-700 w-64 z-50 animate-in slide-in-from-bottom-5 duration-300">
-           <div className="flex justify-between items-center mb-4">
-             <span className="text-xs font-black uppercase tracking-widest text-slate-400">Scientific Calc</span>
-             <button 
-               onClick={() => setIsCalcOpen(false)} 
-               className="text-slate-400 hover:text-white font-bold text-sm"
-             >
-               ✕
-             </button>
-           </div>
-           <div className="bg-slate-950 p-3 rounded-xl mb-4 text-right font-mono text-lg overflow-x-auto min-h-[48px] select-all border border-slate-800">
-             {calcExpression || '0'}
-           </div>
-           <div className="grid grid-cols-4 gap-2">
-             {['C', '(', ')', '/', '7', '8', '9', '*', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '←', '='].map((char) => {
-               const handleBtnClick = () => {
-                 if (char === 'C') {
-                   setCalcExpression('');
-                 } else if (char === '=') {
-                   try {
-                     const sanitized = calcExpression.replace(/[^0-9+\-*/().]/g, '');
-                     const result = Function(`"use strict"; return (${sanitized})`)();
-                     setCalcExpression(String(result));
-                   } catch {
-                     setCalcExpression('Error');
-                   }
-                 } else if (char === '←') {
-                   setCalcExpression(prev => prev.slice(0, -1));
-                 } else {
-                   setCalcExpression(prev => prev === 'Error' ? char : prev + char);
-                 }
-               };
-               return (
-                 <button
-                   key={char}
-                   onClick={handleBtnClick}
-                   className={`py-2.5 rounded-lg font-bold text-xs transition-all active:scale-90 ${
-                     char === 'C' ? 'bg-rose-500 hover:bg-rose-600 text-white' :
-                     char === '=' ? 'bg-indigo-600 hover:bg-indigo-700 text-white' :
-                     ['/', '*', '-', '+'].includes(char) ? 'bg-slate-800 hover:bg-slate-700 text-indigo-400' :
-                     'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                   }`}
-                 >
-                   {char}
-                 </button>
-               );
-             })}
-           </div>
-         </div>
-       )}
-
-       <ConfirmModal
-          isOpen={isConfirmModalOpen}
-          title="Finalize Assessment?"
-          message="Are you ready to submit your exam attempt? This will end all problem streams and secure AI proctoring immediately."
-          confirmText="Finalize Submit"
-          cancelText="Keep Working"
-          onConfirm={executeFinalizeAttempt}
-          onCancel={() => setIsConfirmModalOpen(false)}
-          isDanger={true}
-       />
+      <ConfirmModal
+        isOpen={isConfirmModalOpen}
+        title="Submit your exam?"
+        message="You won't be able to change your answers after this. Monitoring stops when you submit."
+        confirmText="Submit exam"
+        cancelText="Keep working"
+        onConfirm={executeFinalizeAttempt}
+        onCancel={() => setIsConfirmModalOpen(false)}
+      />
     </div>
   );
 }

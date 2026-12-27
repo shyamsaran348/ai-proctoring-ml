@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { Button } from '../components/ui';
 
 const ConfirmContext = createContext(null);
 
@@ -38,7 +38,7 @@ export const ConfirmProvider = ({ children }) => {
       {children}
       {request && (
         <div
-          className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[300] flex items-center justify-center bg-stone-900/40 p-4 animate-fade-in"
           onMouseDown={(e) => { if (e.target === e.currentTarget) close(false); }}
         >
           <div
@@ -46,35 +46,19 @@ export const ConfirmProvider = ({ children }) => {
             aria-modal="true"
             aria-labelledby="confirm-title"
             aria-describedby="confirm-message"
-            className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl border border-slate-100"
+            className="w-full max-w-md rounded-lg border border-stone-200 bg-white shadow-xl"
           >
-            <div className="flex items-start gap-4">
-              <div className={`shrink-0 w-11 h-11 rounded-2xl flex items-center justify-center ${request.danger ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'}`}>
-                <AlertTriangle size={22} />
-              </div>
-              <div className="min-w-0">
-                <h2 id="confirm-title" className="text-lg font-black text-slate-900">{request.title || 'Are you sure?'}</h2>
-                {request.message && (
-                  <p id="confirm-message" className="mt-2 text-sm text-slate-600 leading-relaxed">{request.message}</p>
-                )}
-              </div>
+            <div className="px-5 pt-5 pb-4">
+              <h2 id="confirm-title" className="text-base font-semibold text-stone-900">{request.title || 'Are you sure?'}</h2>
+              {request.message && (
+                <p id="confirm-message" className="mt-1.5 text-sm leading-relaxed text-stone-600">{request.message}</p>
+              )}
             </div>
-            <div className="mt-8 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => close(false)}
-                className="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors"
-              >
-                {request.cancelLabel || 'Cancel'}
-              </button>
-              <button
-                type="button"
-                ref={confirmButtonRef}
-                onClick={() => close(true)}
-                className={`px-5 py-2.5 rounded-xl text-sm font-bold text-white transition-colors ${request.danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
-              >
+            <div className="flex justify-end gap-2 rounded-b-lg border-t border-stone-200 bg-stone-50 px-5 py-3">
+              <Button variant="secondary" onClick={() => close(false)}>{request.cancelLabel || 'Cancel'}</Button>
+              <Button ref={confirmButtonRef} variant={request.danger ? 'dangerSolid' : 'primary'} onClick={() => close(true)}>
                 {request.confirmLabel || 'Confirm'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

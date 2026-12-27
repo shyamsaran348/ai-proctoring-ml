@@ -294,13 +294,27 @@ class CodeExecutionResponseSerializer(serializers.Serializer):
 class MCQQuestionSerializer(serializers.ModelSerializer):
     class Meta:
         model = MCQQuestion
-        fields = ['id', 'contest', 'question_text', 'options', 'correct_option', 'marks', 'order', 'created_at']
+        fields = ['id', 'contest', 'question_text', 'options', 'correct_option', 'marks', 'order',
+                  'explanation', 'difficulty', 'question_type', 'source', 'created_at']
         read_only_fields = ['created_at']
+
+    def validate(self, attrs):
+        options = attrs.get('options', getattr(self.instance, 'options', None))
+        correct = attrs.get('correct_option', getattr(self.instance, 'correct_option', None))
+        if options is not None:
+            if not isinstance(options, list) or len(options) < 2 or not all(str(o).strip() for o in options):
+                raise serializers.ValidationError({'options': 'Give at least two non-empty options.'})
+            if correct is None or not (0 <= int(correct) < len(options)):
+                raise serializers.ValidationError({'correct_option': 'Choose which option is correct.'})
+        return attrs
 
 class ContestSerializer(serializers.ModelSerializer):
     # The viewing student's own attempt state: 'not_started' | 'active' | 'completed'
     my_status = serializers.SerializerMethodField(read_only=True)
     participants_count = serializers.SerializerMethodField(read_only=True)
+    # 'upcoming' | 'open' | 'closed': the faculty switch combined with the time window.
+    availability = serializers.SerializerMethodField(read_only=True)
+    question_counts = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = Contest
@@ -308,9 +322,32 @@ class ContestSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'rules', 'start_time', 'end_time',
             'duration_minutes', 'status', 'contest_type', 'visibility',
             'enable_proctoring', 'require_webcam', 'require_microphone', 'lock_browser',
-            'created_at', 'updated_at', 'my_status', 'participants_count'
+            'created_at', 'updated_at', 'my_status', 'participants_count', 'availability',
+            'question_counts',
         ]
         read_only_fields = ['created_at', 'updated_at']
+        # Instructions are optional in the exam form.
+        extra_kwargs = {'description': {'required': False, 'allow_blank': True}}
+
+    def validate(self, attrs):
+        start = attrs.get('start_time', getattr(self.instance, 'start_time', None))
+        end = attrs.get('end_time', getattr(self.instance, 'end_time', None))
+        duration = attrs.get('duration_minutes', getattr(self.instance, 'duration_minutes', None))
+        if start and end and end <= start:
+            raise serializers.ValidationError({'end_time': 'The exam must close after it opens.'})
+        if duration is not None and not (1 <= int(duration) <= 24 * 60):
+            raise serializers.ValidationError({'duration_minutes': 'Duration must be between 1 minute and 24 hours.'})
+        return attrs
+
+    def get_availability(self, obj):
+        return obj.availability()
+
+    def get_question_counts(self, obj):
+        return {
+            'coding': obj.problems.count(),
+            'mcq': obj.mcqs.count(),
+            'descriptive': obj.descriptive_questions.count(),
+        }
 
     def get_my_status(self, obj):
         viewer = self.context.get('viewer')

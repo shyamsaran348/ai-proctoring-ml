@@ -715,7 +715,7 @@ def list_users(request):
     """Faculty-only list of student accounts (used for exam enrollment)."""
     if not (request.user.is_authenticated and request.user.is_staff):
         return Response({'error': 'Unauthorized'}, status=403)
-    users = User.objects.filter(is_staff=False).order_by('username').values('id', 'username', 'email', 'is_staff')
+    users = User.objects.filter(is_staff=False).order_by('username').values('id', 'username', 'email', 'first_name', 'last_name', 'is_staff')
     return Response(list(users))
 
 
@@ -935,6 +935,31 @@ class MCQQuestionViewSet(viewsets.ModelViewSet):
             return MCQQuestion.objects.filter(contest_id=contest_id).order_by('order')
         return MCQQuestion.objects.all().order_by('-created_at')
 
+    @action(detail=False, methods=['post'])
+    def explain(self, request):
+        """Faculty: suggest an explanation for a question's correct answer (not saved)."""
+        if not request.user.is_staff:
+            return Response({'error': 'Unauthorized'}, status=403)
+        from .services import mcq_generator as gen
+        text = str(request.data.get('question_text', '')).strip()
+        options = request.data.get('options')
+        correct = request.data.get('correct_option')
+        if (not text or not isinstance(options, list) or len(options) < 2
+                or not all(str(o).strip() for o in options)):
+            return Response({'error': 'Write the question and its options first.'}, status=400)
+        if isinstance(correct, bool) or not isinstance(correct, int) or not 0 <= correct < len(options):
+            return Response({'error': 'Mark the correct option first.'}, status=400)
+        if not gen.ai_configured():
+            return Response({'code': 'ai_not_configured',
+                             'error': 'AI explanations need a Gemini API key. Add GEMINI_API_KEY to '
+                                      'django_backend/.env and restart the server.'}, status=503)
+        try:
+            explanation = gen.draft_explanation(question_text=text, options=[str(o) for o in options],
+                                                correct_option=correct)
+        except gen.GenerationError as e:
+            return Response({'error': str(e)}, status=502)
+        return Response({'explanation': explanation})
+
 
 class ContestViewSet(viewsets.ModelViewSet):
     queryset = Contest.objects.all()
@@ -956,7 +981,7 @@ class ContestViewSet(viewsets.ModelViewSet):
         # Open exams the student may take, plus any exam they have already attempted
         # (so closed exams stay reachable for viewing their results).
         return Contest.objects.filter(
-            (Q(status='active') & (Q(participants__user=user) | Q(visibility='public')))
+            (Q(status='active') & (Q(participants__user=user, participants__is_active=True) | Q(visibility='public')))
             | Q(exam_sessions__student=user)
         ).distinct().order_by('-start_time')
 
@@ -1054,6 +1079,17 @@ class ContestViewSet(viewsets.ModelViewSet):
         if contest.status != 'active':
             return Response({'error': 'This exam is closed.'}, status=status.HTTP_403_FORBIDDEN)
 
+        # Outside the exam window only an attempt already in progress may be reopened, so
+        # that its time-up submit can still reach the server. New attempts are refused.
+        availability = contest.availability()
+        has_attempt = ExamSession.objects.filter(contest=contest, student=user, status='active').exists()
+        if availability == 'upcoming':
+            return Response({'error': 'This exam has not opened yet.', 'opens_at': contest.start_time},
+                            status=status.HTTP_403_FORBIDDEN)
+        if availability == 'closed' and not has_attempt:
+            return Response({'error': 'This exam has closed.', 'closed_at': contest.end_time},
+                            status=status.HTTP_403_FORBIDDEN)
+
         # Enrollment Gate
         if contest.visibility in ['invite_only', 'private']:
             is_enrolled = contest.participants.filter(user=user, is_active=True).exists()
@@ -1093,6 +1129,7 @@ class ContestViewSet(viewsets.ModelViewSet):
             'session_id': session.session_id,
             'contest_id': contest.id,
             'time_remaining': session.time_remaining,
+            'seconds_left': session.seconds_left(),
             'problems': [
                 {'problem_id': p.id, 'title': p.title} for p in contest.problems.all()
             ]
@@ -1113,7 +1150,7 @@ class ContestViewSet(viewsets.ModelViewSet):
         for s_id in student_ids:
             user = User.objects.filter(username=s_id).first() or User.objects.filter(email=s_id).first()
             if user:
-                ContestParticipant.objects.get_or_create(contest=contest, user=user)
+                ContestParticipant.objects.update_or_create(contest=contest, user=user, defaults={'is_active': True})
                 enrolled_count += 1
                 
         return Response({'ok': True, 'enrolled_count': enrolled_count})
@@ -1145,160 +1182,108 @@ class ContestViewSet(viewsets.ModelViewSet):
             'is_submitted': session.is_submitted
         })
 
+    @action(detail=True, methods=['get', 'put'])
+    def participants(self, request, pk=None):
+        """Faculty: GET the enrolled students' usernames; PUT {"usernames": [...]} to set
+        exactly who may take a private exam (students not listed are unenrolled)."""
+        if not request.user.is_staff:
+            return Response({'error': 'Unauthorized'}, status=403)
+        contest = self.get_object()
+        from .models import ContestParticipant
+        if request.method == 'GET':
+            names = (ContestParticipant.objects.filter(contest=contest, is_active=True)
+                     .order_by('user__username').values_list('user__username', flat=True))
+            return Response({'usernames': list(names)})
+        usernames = request.data.get('usernames')
+        if not isinstance(usernames, list):
+            return Response({'error': 'usernames must be a list.'}, status=400)
+        users = list(User.objects.filter(username__in=usernames, is_staff=False))
+        unknown = sorted(set(usernames) - {u.username for u in users})
+        if unknown:
+            return Response({'error': f"Unknown student accounts: {', '.join(unknown[:10])}"}, status=400)
+        with transaction.atomic():
+            ContestParticipant.objects.filter(contest=contest).exclude(user__in=users).update(is_active=False)
+            for user in users:
+                ContestParticipant.objects.update_or_create(contest=contest, user=user,
+                                                            defaults={'is_active': True})
+        return Response({'usernames': sorted(u.username for u in users)})
+
     @action(detail=True, methods=['post'])
     def generate_mcqs(self, request, pk=None):
         """
-        Generate MCQs for this contest from an uploaded reference document.
+        Faculty: draft MCQs from notes and/or a reference document with Gemini.
 
-        With GEMINI_API_KEY set, the document itself is sent to Gemini and the reply is
-        validated before saving (`source: "gemini"`). Otherwise -- or if generation
-        fails -- a fixed template set chosen from the file name is added and labelled
-        `source: "template"`, so it is never presented as AI output.
+        Form fields: notes (text), file (PDF/.txt/.md, optional), count (1-30), difficulty
+        (easy|medium|hard|mixed), question_types (repeatable: see QUESTION_TYPES), focus
+        (free-text instructions), avoid (repeatable: question texts not to repeat).
+        Returns drafts for review; nothing is saved until the teacher calls add_mcqs.
         """
+        from .services import mcq_generator as gen
         contest = self.get_object()
-        uploaded_file = request.FILES.get('file')
-        if not uploaded_file:
-            return Response({'error': 'Reference file (file) is required'}, status=400)
-            
-        file_name = uploaded_file.name.lower()
-        
-        # Topic heuristic simulation based on filename
-        if 'sorting' in file_name or 'algorithm' in file_name:
-            topic = "Algorithmic Sorting & Complexity Bounds"
-            questions_payload = [
-                {
-                    "text": "What is the tightest worst-case time complexity boundary for standard Heap Sort?",
-                    "options": ["O(N log N)", "O(N^2)", "O(N)", "O(log N)"],
-                    "correct": 0,
-                    "marks": 2
-                },
-                {
-                    "text": "Which sorting heuristic exhibits average O(N log N) but suffers worst-case O(N^2) behavior?",
-                    "options": ["Merge Sort", "Quick Sort", "Radix Sort", "Bubble Sort"],
-                    "correct": 1,
-                    "marks": 2
-                },
-                {
-                    "text": "Which sorting algorithm is guaranteed to be stable and operate in-place?",
-                    "options": ["Insertion Sort", "Merge Sort", "Heap Sort", "Quick Sort"],
-                    "correct": 0,
-                    "marks": 1
-                },
-                {
-                    "text": "What is the optimal theoretical lower bound comparison complexity for sorting N elements?",
-                    "options": ["Omega(N log N)", "Omega(N)", "Omega(log N)", "Omega(N^2)"],
-                    "correct": 0,
-                    "marks": 2
-                },
-                {
-                    "text": "In a highly unstable memory connection, which comparison sort is preferred due to rigid worst-case bounds?",
-                    "options": ["Quick Sort", "Heap Sort", "Insertion Sort", "Selection Sort"],
-                    "correct": 1,
-                    "marks": 2
-                }
-            ]
-        elif 'database' in file_name or 'sql' in file_name:
-            topic = "Database Schema Normalization & Transactions"
-            questions_payload = [
-                {
-                    "text": "Which normal form requires the elimination of partial transitive dependencies?",
-                    "options": ["First Normal Form (1NF)", "Second Normal Form (2NF)", "Third Normal Form (3NF)", "Boyce-Codd Normal Form (BCNF)"],
-                    "correct": 2,
-                    "marks": 2
-                },
-                {
-                    "text": "Which ACID transaction property guarantees that database changes persist securely after a commit?",
-                    "options": ["Atomicity", "Consistency", "Isolation", "Durability"],
-                    "correct": 3,
-                    "marks": 1
-                },
-                {
-                    "text": "What index mechanism is optimal for low-cardinality database columns?",
-                    "options": ["B-Tree Index", "Bitmap Index", "Hash Index", "Spatial Index"],
-                    "correct": 1,
-                    "marks": 2
-                },
-                {
-                    "text": "Which SQL isolation tier guarantees the prevention of Phantom Reads?",
-                    "options": ["Read Uncommitted", "Read Committed", "Repeatable Read", "Serializable"],
-                    "correct": 3,
-                    "marks": 2
-                },
-                {
-                    "text": "What does a database deadlock situation typically require to resolve?",
-                    "options": ["Forced Rollback of one transaction", "Increasing buffer sizes", "Executing commit index", "Locking all tables"],
-                    "correct": 0,
-                    "marks": 2
-                }
-            ]
-        else:
-            topic = "General Advanced Computer Science Core"
-            questions_payload = [
-                {
-                    "text": "Which data structure operates on a strict Last-In, First-Out (LIFO) stack protocol?",
-                    "options": ["Queue", "Stack", "Heap", "Binary Search Tree"],
-                    "correct": 1,
-                    "marks": 1
-                },
-                {
-                    "text": "What primary logical benefit does dynamic programming offer over brute force recursion?",
-                    "options": ["Avoids recalculation of overlapping subproblems", "Reduces space complexity to O(1)", "Guarantees linear O(N) execution", "Eliminates recursion stack frames"],
-                    "correct": 0,
-                    "marks": 2
-                },
-                {
-                    "text": "Which network protocol is connectionless and does not guarantee packet delivery sequencing?",
-                    "options": ["TCP", "UDP", "HTTP", "FTP"],
-                    "correct": 1,
-                    "marks": 1
-                },
-                {
-                    "text": "What is the time complexity of looking up a unique key inside a well-distributed hash map?",
-                    "options": ["O(1)", "O(log N)", "O(N)", "O(N log N)"],
-                    "correct": 0,
-                    "marks": 1
-                },
-                {
-                    "text": "What design pattern is characterized by notifying observers automatically on subject state changes?",
-                    "options": ["Singleton Pattern", "Observer Pattern", "Strategy Pattern", "Factory Pattern"],
-                    "correct": 1,
-                    "marks": 2
-                }
-            ]
 
-        from .services.mcq_generator import gemini_available, generate_mcqs_from_document
-        source, warning = 'template', None
-        if gemini_available():
-            try:
-                uploaded_file.seek(0)
-                questions_payload = generate_mcqs_from_document(uploaded_file.name, uploaded_file.read())
-                source, topic = 'gemini', 'AI-generated from the uploaded document'
-            except Exception as e:
-                warning = f'AI generation failed ({e}); added template questions instead.'
-                print(f"[MCQ Generator] {warning}")
-        else:
-            warning = 'GEMINI_API_KEY is not configured; added template questions, not AI-generated ones.'
+        notes = str(request.data.get('notes', ''))
+        upload = request.FILES.get('file')
+        document = None
+        if upload:
+            if upload.size > 10 * 1024 * 1024:
+                return Response({'error': 'The document must be 10 MB or smaller.'}, status=400)
+            document = (upload.name, upload.read())
+        if not document and len(notes.strip()) < 80:
+            return Response({'error': 'Paste at least a paragraph of notes, or upload a document.'}, status=400)
 
-        from .models import MCQQuestion
+        try:
+            count = int(request.data.get('count', 10))
+        except (TypeError, ValueError):
+            count = 0
+        if not 1 <= count <= gen.MAX_COUNT:
+            return Response({'error': f'Ask for between 1 and {gen.MAX_COUNT} questions.'}, status=400)
+        difficulty = str(request.data.get('difficulty', 'mixed')).lower()
+        if difficulty not in gen.DIFFICULTIES + ('mixed',):
+            return Response({'error': 'Difficulty must be easy, medium, hard or mixed.'}, status=400)
+        types = request.data.getlist('question_types') if hasattr(request.data, 'getlist') else request.data.get('question_types', [])
+        types = [t for t in (types or []) if t in gen.QUESTION_TYPES]
+        if not types:
+            return Response({'error': 'Choose at least one question type.'}, status=400)
+        focus = str(request.data.get('focus', ''))[:1000]
+        extra_avoid = request.data.getlist('avoid') if hasattr(request.data, 'getlist') else request.data.get('avoid', [])
+        avoid = list(contest.mcqs.values_list('question_text', flat=True)) + [str(t) for t in (extra_avoid or [])]
+
+        if not gen.ai_configured():
+            return Response({
+                'code': 'ai_not_configured',
+                'error': 'AI question generation needs a Gemini API key. Add GEMINI_API_KEY to '
+                         'django_backend/.env and restart the server.',
+            }, status=503)
+        try:
+            drafts = gen.generate_mcq_drafts(notes=notes, document=document, count=count,
+                                             difficulty=difficulty, question_types=types,
+                                             focus=focus, avoid=avoid)
+        except gen.GenerationError as e:
+            return Response({'error': str(e)}, status=502)
+        return Response({'drafts': drafts, 'requested': count, 'returned': len(drafts)})
+
+    @action(detail=True, methods=['post'])
+    def add_mcqs(self, request, pk=None):
+        """Faculty: save reviewed questions to this exam, in order, all or nothing."""
+        contest = self.get_object()
+        items = request.data.get('questions')
+        if not isinstance(items, list) or not items:
+            return Response({'error': 'Send at least one question.'}, status=400)
         from django.db.models import Max
-        start_order = (MCQQuestion.objects.filter(contest=contest).aggregate(m=Max('order'))['m'] or 0)
-        created_mcqs = []
-        for index, item in enumerate(questions_payload):
-            mcq = MCQQuestion.objects.create(
-                contest=contest,
-                question_text=item['text'],
-                options=item['options'],
-                correct_option=item['correct'],
-                marks=item['marks'],
-                order=start_order + index + 1  # append after existing questions
-            )
-            created_mcqs.append(mcq)
-            
-        print(f"[MCQ Generator] '{file_name}': added {len(created_mcqs)} MCQs (source={source}, topic='{topic}').")
-        
-        serializer = MCQQuestionSerializer(created_mcqs, many=True)
-        return Response({'success': True, 'source': source, 'topic': topic, 'warning': warning,
-                         'questions': serializer.data})
+        start = contest.mcqs.aggregate(m=Max('order'))['m'] or 0
+        payload = []
+        for i, item in enumerate(items):
+            if not isinstance(item, dict):
+                return Response({'error': f'Question {i + 1} is not an object.'}, status=400)
+            payload.append({**item, 'contest': contest.id, 'order': start + i + 1})
+        serializer = MCQQuestionSerializer(data=payload, many=True)
+        if not serializer.is_valid():
+            errors = [f"Question {i + 1}: {err}" for i, err in enumerate(serializer.errors) if err]
+            return Response({'error': '; '.join(errors)[:500]}, status=400)
+        with transaction.atomic():
+            saved = serializer.save()
+        return Response({'questions': MCQQuestionSerializer(saved, many=True).data}, status=201)
+
 
 class ExamSessionViewSet(viewsets.ModelViewSet):
     queryset = ExamSession.objects.all()
@@ -1365,6 +1350,10 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         
         if not code and not finalize:
             return Response({'error': 'Code is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if code:
+            closed_reason = exam_session.answers_closed_reason()
+            if closed_reason:
+                return Response({'error': closed_reason, 'code': 'answers_closed'}, status=status.HTTP_409_CONFLICT)
         
         submission_data = None
         
@@ -1755,6 +1744,45 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         else:
             return Response({'error': 'Session not found or inactive'}, status=404)
 
+    @action(detail=True, methods=['get'])
+    def mcq_results(self, request, session_id=None):
+        """MCQ score for a submitted attempt, plus each question's correct answer and
+        explanation once the exam has closed (so answers cannot reach students still taking
+        it). Faculty always get the full breakdown."""
+        session = self.get_object()
+        staff = request.user.is_staff
+        if not staff and session.student_id != request.user.id:
+            return Response({'error': 'Not your session.'}, status=403)
+        if not staff and session.status == 'active':
+            return Response({'error': 'Submit the exam to see your results.'}, status=409)
+        contest = session.contest
+        questions = list(contest.mcqs.order_by('order', 'id')) if contest else []
+        answers = {a.question_id: a for a in session.mcq_submissions.all()}
+        released = staff or (contest is not None and contest.availability() == 'closed')
+        score = sum(q.marks for q in questions if answers.get(q.id) and answers[q.id].is_correct)
+        data = {
+            'score': score,
+            'max_score': sum(q.marks for q in questions),
+            'correct': sum(1 for q in questions if answers.get(q.id) and answers[q.id].is_correct),
+            'total': len(questions),
+            'released': released,
+            'release_at': contest.end_time if contest else None,
+            'questions': [],
+        }
+        if released:
+            data['questions'] = [{
+                'id': q.id,
+                'question_text': q.question_text,
+                'options': q.options,
+                'correct_option': q.correct_option,
+                'selected_option': answers[q.id].selected_option if q.id in answers else None,
+                'is_correct': bool(answers.get(q.id) and answers[q.id].is_correct),
+                'marks': q.marks,
+                'explanation': q.explanation,
+                'difficulty': q.difficulty,
+            } for q in questions]
+        return Response(data)
+
     @action(detail=True, methods=['post', 'get'])
     def submit_mcqs(self, request, session_id=None):
         """
@@ -1769,6 +1797,10 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             data = [{'question_id': sub.question_id, 'selected_option': sub.selected_option} for sub in submissions]
             return Response(data)
             
+        closed_reason = session.answers_closed_reason()
+        if closed_reason:
+            return Response({'error': closed_reason, 'code': 'answers_closed'}, status=409)
+
         responses = request.data.get('responses', [])
         
         from .models import MCQQuestion, MCQSubmission
@@ -1848,6 +1880,9 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
             return Response(serializer.data)
             
         elif request.method in ['PUT', 'PATCH']:
+            # Grade overrides are for faculty only; a student must not set their own score.
+            if not request.user.is_staff:
+                return Response({'error': 'Only faculty can change a grade.'}, status=403)
             essay = session.essay_submissions.first()
             if not essay:
                 return Response({'error': 'No essay submission exists to grade.'}, status=404)
@@ -1871,8 +1906,9 @@ class ExamSessionViewSet(viewsets.ModelViewSet):
         student_obj = session.student or (request.user if request.user.is_authenticated else None)
         if not student_obj:
             return Response({'error': 'No authenticated student linked to session'}, status=400)
-        if session.status == 'completed':
-            return Response({'error': 'This session has already been submitted.'}, status=400)
+        closed_reason = session.answers_closed_reason()
+        if closed_reason:
+            return Response({'error': closed_reason, 'code': 'answers_closed'}, status=409)
 
         upload = request.FILES.get('file')
         grading_source = None

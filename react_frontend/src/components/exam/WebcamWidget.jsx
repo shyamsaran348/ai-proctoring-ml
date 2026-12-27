@@ -156,60 +156,36 @@ export default function WebcamWidget({ sessionId, onRiskUpdate, onError }) {
   }, [sessionId, captureFrame, getAverageVolume]);
 
   return (
-    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-lg border-2 border-slate-800">
-       {!streamActive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 bg-gray-900 z-10 text-center px-4">
-             <CameraOff size={48} className="mb-4 text-gray-600 animate-pulse" />
-             <span className="text-xs font-black uppercase tracking-widest leading-loose">
-                Starting camera <br/> and microphone
-             </span>
-          </div>
-       )}
+    <div className="relative aspect-video w-full overflow-hidden rounded-md border border-stone-200 bg-stone-900">
+      {!streamActive && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-center text-[13px] text-stone-300">
+          <CameraOff size={22} className="text-stone-500" aria-hidden="true" />
+          Starting camera and microphone…
+        </div>
+      )}
 
-       {networkWarning && (
-          <div className="absolute top-16 left-4 right-4 bg-amber-600/90 backdrop-blur-md px-4 py-2.5 rounded-xl text-[10px] font-black text-white shadow-2xl z-20 flex items-center gap-2 border border-amber-500/20 animate-pulse text-left">
-             <span className="text-sm">⚠️</span>
-             <div className="flex-1 tracking-wider uppercase leading-tight">
-                Proctor Heartbeat failing. <br/> Check network uplink stability immediately.
-             </div>
-          </div>
-       )}
+      {networkWarning && (
+        <div role="alert" className="absolute inset-x-2 bottom-2 z-20 rounded bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+          Frames are not reaching the exam server. Check your internet connection.
+        </div>
+      )}
 
-       <video 
-          ref={videoRef} 
-          autoPlay 
-          playsInline 
-          muted 
-          className={`w-full h-full object-cover transition-opacity duration-1000 ${streamActive ? 'opacity-100' : 'opacity-0'}`} 
-       />
-       
-       <canvas ref={canvasRef} className="hidden" />
+      <video ref={videoRef} autoPlay playsInline muted
+        className={`h-full w-full object-cover transition-opacity duration-500 ${streamActive ? 'opacity-100' : 'opacity-0'}`} />
+      <canvas ref={canvasRef} className="hidden" />
 
-       {/* Biometric Pulse HUD */}
-       <div className="absolute top-4 right-4 flex items-center bg-black/60 backdrop-blur-xl px-4 py-2 rounded-2xl text-[10px] font-black text-white shadow-2xl z-20 gap-3 border border-white/10">
-           <div className="flex items-center gap-1.5 pr-2 border-r border-white/20">
-              <div className={`w-2 h-2 rounded-full ${streamActive ? 'bg-red-500 animate-pulse shadow-[0_0_10px_rgba(239,68,68,0.8)]' : 'bg-slate-600'}`}></div>
-              <span className="tracking-widest uppercase">Video</span>
-           </div>
-           
-           <div className="flex items-center gap-1.5">
-              {micActive ? <Mic size={12} className="text-indigo-400" /> : <MicOff size={12} className="text-slate-500" />}
-              <div className="w-12 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-indigo-500 transition-all duration-200" 
-                  style={{ width: `${volume * 100}%` }}
-                ></div>
-              </div>
-           </div>
-       </div>
-
-       {/* Sentinel Lens Overlay */}
-       <div className="absolute inset-0 pointer-events-none border-[20px] border-transparent group-hover:border-indigo-500/10 transition-all duration-700">
-          <div className="absolute top-8 left-8 w-4 h-4 border-t-2 border-l-2 border-white/30"></div>
-          <div className="absolute top-8 right-8 w-4 h-4 border-t-2 border-r-2 border-white/30"></div>
-          <div className="absolute bottom-8 left-8 w-4 h-4 border-b-2 border-l-2 border-white/30"></div>
-          <div className="absolute bottom-8 right-8 w-4 h-4 border-b-2 border-r-2 border-white/30"></div>
-       </div>
+      <div className="absolute right-2 top-2 z-20 flex items-center gap-2 rounded bg-stone-900/70 px-2 py-1 text-[11px] text-white">
+        <span className="flex items-center gap-1">
+          <span className={`h-1.5 w-1.5 rounded-full ${streamActive ? 'bg-red-500' : 'bg-stone-500'}`} aria-hidden="true" />
+          {streamActive ? 'Camera on' : 'Camera off'}
+        </span>
+        <span className="flex items-center gap-1" title="Microphone level">
+          {micActive ? <Mic size={11} aria-hidden="true" /> : <MicOff size={11} className="text-stone-400" aria-hidden="true" />}
+          <span className="h-1 w-10 overflow-hidden rounded-full bg-white/20">
+            <span className="block h-full bg-white/80 transition-[width] duration-200" style={{ width: `${volume * 100}%` }} />
+          </span>
+        </span>
+      </div>
     </div>
   );
 }

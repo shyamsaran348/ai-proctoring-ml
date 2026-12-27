@@ -1,18 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
-import { Shield, UserPlus, Lock, Mail, AlertCircle, Camera, IdCard, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Camera } from 'lucide-react';
+import AuthLayout from './AuthLayout';
+import { Alert, Button, Checkbox, Field, Input, Segmented } from '../ui';
 
 export default function Register() {
   const [formData, setFormData] = useState({
-    username: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    firstName: '',
-    lastName: '',
-    aadharNumber: '',
-    inviteCode: ''
+    username: '', email: '', password: '', confirmPassword: '',
+    firstName: '', lastName: '', aadharNumber: '', inviteCode: '',
   });
   const [isFaculty, setIsFaculty] = useState(false);
   const [photo, setPhoto] = useState(null);
@@ -20,31 +16,24 @@ export default function Register() {
   const [photoConsent, setPhotoConsent] = useState(false);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
-  
+
   const fileInputRef = useRef(null);
   const { user, register } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user) {
-      navigate(user.role === 'faculty' ? '/faculty' : '/dashboard', { replace: true });
-    }
+    if (user) navigate(user.role === 'faculty' ? '/faculty' : '/dashboard', { replace: true });
   }, [user, navigate]);
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setPhoto(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
+    if (!file) return;
+    setPhoto(file);
+    const reader = new FileReader();
+    reader.onloadend = () => setPhotoPreview(reader.result);
+    reader.readAsDataURL(file);
   };
 
   const handleRegister = async (e) => {
@@ -52,23 +41,19 @@ export default function Register() {
     setError(null);
 
     if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
+      setError('The two passwords do not match.');
       return;
     }
-
     if (!isFaculty && !photo) {
-      setError("Students need a reference photo. It is used to confirm your identity at the start of each exam.");
+      setError('Students need a reference photo. It is used to confirm your identity at the start of each exam.');
       return;
     }
-
     if (!isFaculty && !photoConsent) {
-      setError("Agree to the storage and use of your reference photo to create a student account.");
+      setError('Agree to the storage and use of your reference photo to create a student account.');
       return;
     }
 
     setIsLoading(true);
-    
-    // Construct FormData for multipart submission
     const data = new FormData();
     data.append('username', formData.username);
     data.append('email', formData.email);
@@ -76,7 +61,6 @@ export default function Register() {
     data.append('first_name', formData.firstName);
     data.append('last_name', formData.lastName);
     data.append('role', isFaculty ? 'faculty' : 'student');
-    
     if (!isFaculty) {
       data.append('aadhar_number', formData.aadharNumber);
       data.append('photo', photo);
@@ -86,246 +70,104 @@ export default function Register() {
     }
 
     const res = await register(data, isFaculty);
-    
     if (res.success) {
-       navigate(isFaculty ? '/faculty' : '/dashboard');
+      navigate(isFaculty ? '/faculty' : '/dashboard');
     } else {
-       setError(res.error);
-       setIsLoading(false);
+      setError(res.error);
+      setIsLoading(false);
     }
   };
 
   return (
-    <div className="flex justify-center items-center min-h-screen bg-gray-50 px-4 py-12">
-      <div className="w-full max-w-lg">
-        <div className="mb-8 text-center">
-          <div className="inline-flex justify-center items-center h-16 w-16 rounded-2xl bg-indigo-600 text-white shadow-xl mb-4">
-            <UserPlus size={32} />
-          </div>
-          <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">
-            Create Your Account
-          </h2>
-          <p className="mt-2 text-sm text-gray-600 font-medium uppercase tracking-wider">
-            DevProctor
-          </p>
+    <AuthLayout
+      wide
+      title="Create an account"
+      description={isFaculty
+        ? 'Faculty accounts need the invite code from your administrator.'
+        : 'You will need a clear photo of your face. It is checked against your camera before each exam.'}
+      footer={<>Already registered? <Link to="/login" className="font-medium text-accent-700 hover:underline">Sign in</Link></>}
+    >
+      <Segmented
+        ariaLabel="Account type"
+        className="mb-6 flex w-full [&>button]:flex-1"
+        value={isFaculty ? 'faculty' : 'student'}
+        onChange={(v) => setIsFaculty(v === 'faculty')}
+        options={[{ value: 'student', label: 'Student' }, { value: 'faculty', label: 'Faculty' }]}
+      />
+
+      <form onSubmit={handleRegister} className="space-y-4">
+        {error && <Alert icon={AlertCircle}><span className="whitespace-pre-wrap">{error}</span></Alert>}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="First name" htmlFor="reg-first">
+            <Input id="reg-first" name="firstName" required autoComplete="given-name" value={formData.firstName} onChange={handleChange} />
+          </Field>
+          <Field label="Last name" htmlFor="reg-last">
+            <Input id="reg-last" name="lastName" required autoComplete="family-name" value={formData.lastName} onChange={handleChange} />
+          </Field>
         </div>
 
-        <div className="bg-white py-8 px-8 shadow-2xl rounded-3xl border border-gray-100">
-          <div className="flex bg-gray-100 p-1 rounded-2xl mb-8">
-            <button
-              type="button"
-              className={`flex-1 py-3 text-sm font-black rounded-xl transition-all uppercase tracking-widest ${
-                !isFaculty ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}
-              onClick={() => setIsFaculty(false)}
-            >
-              Student
-            </button>
-            <button
-              type="button"
-              className={`flex-1 py-3 text-sm font-black rounded-xl transition-all uppercase tracking-widest ${
-                isFaculty ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}
-              onClick={() => setIsFaculty(true)}
-            >
-              Faculty
-            </button>
-          </div>
+        <Field label={isFaculty ? 'Username' : 'Student ID or username'} htmlFor="reg-username">
+          <Input id="reg-username" name="username" required autoComplete="username" value={formData.username} onChange={handleChange} />
+        </Field>
 
-          <form onSubmit={handleRegister} className="space-y-5">
-            {error && (
-              <div className="bg-red-50 p-4 rounded-2xl flex items-start border border-red-100">
-                <AlertCircle className="h-5 w-5 text-red-500 mt-0.5 mr-3 flex-shrink-0" />
-                <p className="text-sm text-red-700 font-bold whitespace-pre-wrap">{error}</p>
-              </div>
-            )}
+        <Field label="Email" htmlFor="reg-email">
+          <Input id="reg-email" type="email" name="email" required autoComplete="email"
+            placeholder="name@university.edu" value={formData.email} onChange={handleChange} />
+        </Field>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">First Name</label>
-                <input
-                  type="text"
-                  name="firstName"
-                  required
-                  className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                  placeholder="John"
-                  value={formData.firstName}
-                  onChange={handleChange}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Last Name</label>
-                <input
-                  type="text"
-                  name="lastName"
-                  required
-                  className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                  placeholder="Doe"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
+        {isFaculty ? (
+          <Field label="Faculty invite code" htmlFor="reg-invite">
+            <Input id="reg-invite" type="password" name="inviteCode" required autoComplete="off"
+              value={formData.inviteCode} onChange={handleChange} />
+          </Field>
+        ) : (
+          <>
+            <Field label="Aadhaar or national ID" htmlFor="reg-aadhar">
+              <Input id="reg-aadhar" name="aadharNumber" required inputMode="numeric" value={formData.aadharNumber} onChange={handleChange} />
+            </Field>
 
-            <div>
-              <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">
-                {isFaculty ? "Faculty ID / Username" : "Student ID / Username"}
-              </label>
-              <input
-                type="text"
-                name="username"
-                required
-                className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                placeholder={isFaculty ? "prof_smith" : "stu_12345"}
-                value={formData.username}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Email Address</label>
-              <input
-                type="email"
-                name="email"
-                required
-                className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                placeholder="name@university.edu"
-                value={formData.email}
-                onChange={handleChange}
-              />
-            </div>
-
-            {isFaculty && (
-              <div>
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Faculty Invite Code</label>
-                <input
-                  type="password"
-                  name="inviteCode"
-                  required
-                  autoComplete="off"
-                  className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                  placeholder="Provided by your administrator"
-                  value={formData.inviteCode}
-                  onChange={handleChange}
-                />
-              </div>
-            )}
-
-            {!isFaculty && (
-              <div>
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Aadhar / National ID</label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <IdCard className="h-5 w-5 text-gray-400" />
+            <Field label="Reference photo" hint="Face the camera, good light, no hat or sunglasses.">
+              <div className="flex items-center gap-4 rounded-md border border-stone-200 bg-stone-50 p-3">
+                {photoPreview ? (
+                  <img src={photoPreview} alt="Your reference photo" className="h-16 w-16 rounded-md object-cover" />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-stone-300 bg-white text-stone-400">
+                    <Camera size={22} aria-hidden="true" />
                   </div>
-                  <input
-                    type="text"
-                    name="aadharNumber"
-                    required
-                    className="block w-full pl-12 pr-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                    placeholder="0000 0000 0000"
-                    value={formData.aadharNumber}
-                    onChange={handleChange}
-                  />
+                )}
+                <div className="min-w-0">
+                  <Button variant="secondary" size="sm" onClick={() => fileInputRef.current.click()}>
+                    {photoPreview ? 'Choose a different photo' : 'Choose photo'}
+                  </Button>
+                  {photo && <p className="mt-1 truncate text-xs text-stone-500">{photo.name}</p>}
                 </div>
+                <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handlePhotoChange} />
               </div>
-            )}
+            </Field>
 
-            {!isFaculty && (
-              <div className="pt-2">
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Reference Photo</label>
-                <div 
-                  onClick={() => fileInputRef.current.click()}
-                  className={`relative cursor-pointer border-2 border-dashed rounded-3xl p-8 transition-all flex flex-col items-center justify-center gap-3 ${
-                    photoPreview ? 'border-emerald-200 bg-emerald-50' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'
-                  }`}
-                >
-                  <input 
-                    type="file" 
-                    ref={fileInputRef}
-                    className="hidden" 
-                    accept="image/*"
-                    onChange={handlePhotoChange}
-                  />
-                  {photoPreview ? (
-                    <>
-                      <img src={photoPreview} alt="Reference" className="h-24 w-24 rounded-2xl object-cover shadow-lg border-2 border-white" />
-                      <div className="flex items-center gap-1 text-emerald-600">
-                        <CheckCircle2 size={16} />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Photo Added</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="p-4 bg-white rounded-2xl shadow-sm text-slate-400">
-                        <Camera size={28} />
-                      </div>
-                      <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Upload Photo</p>
-                    </>
-                  )}
-                </div>
-                <div className="mt-4 flex items-start gap-3 bg-slate-50 p-4 rounded-xl">
-                  <input
-                    type="checkbox"
-                    id="photo-consent"
-                    checked={photoConsent}
-                    onChange={(e) => setPhotoConsent(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <label htmlFor="photo-consent" className="text-xs font-medium text-slate-600 leading-snug cursor-pointer">
-                    I agree that this photo is stored on the exam server and compared with my camera at the start
-                    of each exam to confirm my identity. Faculty accounts can see it.
-                  </label>
-                </div>
-              </div>
-            )}
+            <Checkbox
+              checked={photoConsent}
+              onChange={(e) => setPhotoConsent(e.target.checked)}
+              label="I agree to the storage and use of this photo"
+              description="It is stored on the exam server and compared with my camera at the start of each exam to confirm my identity. Faculty can see it."
+            />
+          </>
+        )}
 
-            <div className="grid grid-cols-2 gap-4 pt-2">
-              <div>
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Password</label>
-                <input
-                  type="password"
-                  name="password"
-                  required
-                  className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                  placeholder="••••••••"
-                  value={formData.password}
-                  onChange={handleChange}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Confirm</label>
-                <input
-                  type="password"
-                  name="confirmPassword"
-                  required
-                  className="block w-full px-4 py-3 border border-gray-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-gray-50 transition-all font-medium text-slate-700"
-                  placeholder="••••••••"
-                  value={formData.confirmPassword}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full flex justify-center py-4 px-4 border border-transparent rounded-2xl shadow-2xl text-sm font-black text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-all disabled:opacity-70 mt-4 uppercase tracking-[0.2em]"
-            >
-              {isLoading ? 'Encrypting Account...' : 'Complete Enrollment'}
-            </button>
-          </form>
-
-          <div className="mt-10 text-center">
-            <p className="text-xs text-gray-500 font-medium">
-              Already persists in registry?{' '}
-              <Link to="/login" className="font-black text-indigo-600 hover:text-indigo-500 ml-1 uppercase tracking-tighter">
-                Enter Interface
-              </Link>
-            </p>
-          </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Password" htmlFor="reg-password">
+            <Input id="reg-password" type="password" name="password" required autoComplete="new-password" value={formData.password} onChange={handleChange} />
+          </Field>
+          <Field label="Confirm password" htmlFor="reg-confirm">
+            <Input id="reg-confirm" type="password" name="confirmPassword" required autoComplete="new-password" value={formData.confirmPassword} onChange={handleChange} />
+          </Field>
         </div>
-      </div>
-    </div>
+
+        <Button type="submit" size="lg" className="w-full" loading={isLoading}>
+          {isLoading ? 'Creating account…' : 'Create account'}
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }

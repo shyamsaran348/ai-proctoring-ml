@@ -1,43 +1,80 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import StudentResultInspector from '../../components/exam/StudentResultInspector';
-import { 
-  LogOut, 
-  BookOpen, 
-  Clock, 
-  AlertTriangle, 
-  CheckCircle, 
-  Shield, 
-  Trophy, 
-  User as UserIcon,
-  Activity,
-  History,
-  ChevronRight
-} from 'lucide-react';
+import { LogOut, BookOpen, Clock, CalendarClock, RefreshCw, AlertCircle, ArrowRight, Camera } from 'lucide-react';
+import { Alert, Badge, Brand, Button, Card, EmptyState, IconButton, PageHeader } from '../../components/ui';
+import { EXAM_TYPE_LABELS, formatDateTime, formatDuration, formatRelative, formatWindow } from '../../components/ui/format';
+
+// Where an exam sits for this student, which decides the badge, the copy and the button.
+function examState(exam) {
+  if (exam.my_status === 'completed') return 'submitted';
+  if (exam.my_status === 'active') return 'in_progress';
+  return exam.availability || (exam.status === 'active' ? 'open' : 'closed');
+}
+
+const STATE_BADGE = {
+  submitted: { tone: 'neutral', label: 'Submitted' },
+  in_progress: { tone: 'warning', label: 'In progress' },
+  open: { tone: 'success', label: 'Open now' },
+  upcoming: { tone: 'accent', label: 'Upcoming' },
+  closed: { tone: 'neutral', label: 'Closed' },
+};
+
+const SECTION_ORDER = ['in_progress', 'open', 'upcoming', 'submitted', 'closed'];
+
+function ExamRow({ exam, onStart, onResults, starting }) {
+  const state = examState(exam);
+  const badge = STATE_BADGE[state];
+
+  let timing;
+  if (state === 'upcoming') timing = `Opens ${formatRelative(exam.start_time)} · ${formatDateTime(exam.start_time)}`;
+  else if (state === 'open' || state === 'in_progress') timing = `Closes ${formatRelative(exam.end_time)} · ${formatDateTime(exam.end_time)}`;
+  else timing = formatWindow(exam.start_time, exam.end_time);
+
+  return (
+    <li className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-[15px] font-semibold text-stone-900">{exam.title}</h3>
+          <Badge tone={badge.tone}>{badge.label}</Badge>
+        </div>
+        {exam.description && <p className="mt-1 line-clamp-2 text-sm text-stone-600">{exam.description}</p>}
+        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-stone-500">
+          <span className="inline-flex items-center gap-1.5"><CalendarClock size={14} aria-hidden="true" />{timing}</span>
+          <span className="inline-flex items-center gap-1.5"><Clock size={14} aria-hidden="true" />{formatDuration(exam.duration_minutes)}</span>
+          <span>{EXAM_TYPE_LABELS[exam.contest_type] || exam.contest_type}</span>
+        </p>
+      </div>
+      <div className="shrink-0">
+        {state === 'submitted' && <Button variant="secondary" onClick={() => onResults(exam.id)}>View results</Button>}
+        {state === 'in_progress' && (
+          <Button iconRight={ArrowRight} loading={starting} onClick={() => onStart(exam.id)}>Resume</Button>
+        )}
+        {state === 'open' && (
+          <Button iconRight={ArrowRight} loading={starting} onClick={() => onStart(exam.id)}>Start exam</Button>
+        )}
+        {state === 'upcoming' && <Button variant="secondary" disabled>Not open yet</Button>}
+        {state === 'closed' && <span className="text-[13px] text-stone-500">No longer available</span>}
+      </div>
+    </li>
+  );
+}
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const { toast } = useToast();
   const [exams, setExams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const { toast } = useToast();
+  const [startingId, setStartingId] = useState(null);
   const [selectedInspectContestId, setSelectedInspectContestId] = useState(null);
-  
-  const [stats, setStats] = useState({
-    total: 0,
-    completed: 0,
-    inProgress: 0
-  });
 
-  // A student's own attempt status takes precedence over the contest's global status.
-  const isCompleted = (exam) => exam.my_status === 'completed' || exam.status === 'completed';
-
-  // Show messages passed via navigation state (e.g. "terminated by a proctor") once.
+  // Show messages passed via navigation state (e.g. "ended by a proctor") once.
   useEffect(() => {
     if (location.state?.error) {
       toast.error(location.state.error, 8000);
@@ -47,206 +84,114 @@ export default function Dashboard() {
 
   const fetchExams = useCallback(async () => {
     try {
-       setIsLoading(true);
-       setError(null);
-       const res = await api.get('/contests/', {
-         params: { student_id: user?.username || user?.email }
-       });
-       setExams(res.data);
-       
-       // Calculate basic stats
-       const comp = res.data.filter(e => e.my_status === 'completed' || e.status === 'completed').length;
-       setStats({
-         total: res.data.length,
-         completed: comp,
-         inProgress: res.data.filter(e => e.my_status === 'active').length
-       });
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get('/contests/', { params: { student_id: user?.username || user?.email } });
+      setExams(res.data);
     } catch {
-       setError("Failed to load assessments from server.");
+      setError('Your exams could not be loaded. Check your connection and try again.');
     } finally {
-       setIsLoading(false);
+      setIsLoading(false);
     }
   }, [user]);
 
-  useEffect(() => {
-    fetchExams();
-  }, [fetchExams]);
+  useEffect(() => { fetchExams(); }, [fetchExams]);
 
-  const checkAndStartExam = async (examId) => {
+  const startExam = async (examId) => {
+    setStartingId(examId);
     try {
-      const res = await api.post(`/contests/${examId}/start_exam/`, {
-        student_id: user?.email || user?.username,
-      });
-      const sessionData = res.data;
-      navigate(`/arena/${sessionData.session_id}`);
+      const res = await api.post(`/contests/${examId}/start_exam/`, { student_id: user?.email || user?.username });
+      navigate(`/arena/${res.data.session_id}`);
     } catch (err) {
-      toast.error(err.response?.data?.error || "Failed to start session.");
+      toast.error(err.response?.data?.error || 'The exam could not be started.');
+      fetchExams();
+    } finally {
+      setStartingId(null);
     }
   };
 
+  const groups = useMemo(() => {
+    const byState = {};
+    exams.forEach((e) => { (byState[examState(e)] ||= []).push(e); });
+    // Soonest first for things still ahead; most recent first for things done.
+    const asc = (a, b) => new Date(a.start_time) - new Date(b.start_time);
+    const desc = (a, b) => new Date(b.end_time) - new Date(a.end_time);
+    ['in_progress', 'open', 'upcoming'].forEach((k) => byState[k]?.sort(asc));
+    ['submitted', 'closed'].forEach((k) => byState[k]?.sort(desc));
+    return byState;
+  }, [exams]);
+
+  const now = (groups.in_progress?.length || 0) + (groups.open?.length || 0);
+  const sections = [
+    { key: 'now', title: 'Available now', items: [...(groups.in_progress || []), ...(groups.open || [])] },
+    { key: 'upcoming', title: 'Upcoming', items: groups.upcoming || [] },
+    { key: 'past', title: 'Past', items: [...(groups.submitted || []), ...(groups.closed || [])] },
+  ].filter((s) => s.items.length);
+
+  const name = user?.first_name || user?.username || '';
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Navbar */}
-      <nav className="bg-slate-900 border-b border-slate-800 px-8 py-5 flex justify-between items-center sticky top-0 z-50">
-        <div className="flex items-center space-x-4">
-          <div className="bg-indigo-600 p-2.5 rounded-xl text-white shadow-lg shadow-indigo-900/50">
-             <Shield size={24} />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-white tracking-widest uppercase italic">DevProctor</h1>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Student</p>
+    <div className="min-h-screen bg-stone-50">
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-6">
+          <Brand />
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm text-stone-600 sm:inline">{user?.username || user?.email}</span>
+            <Button variant="ghost" size="sm" icon={LogOut} onClick={logout}>Sign out</Button>
           </div>
         </div>
-        <div className="flex items-center space-x-6">
-          <div className="flex items-center gap-4 bg-slate-800/50 px-4 py-2 rounded-2xl border border-slate-700">
-             <div className="w-8 h-8 rounded-full bg-indigo-500/20 flex items-center justify-center text-indigo-400 border border-indigo-500/30">
-                <UserIcon size={16} />
-             </div>
-             <p className="text-sm font-black text-slate-200 tracking-tight">{user?.username || user?.email}</p>
-          </div>
-          <button 
-            onClick={logout}
-            className="p-2.5 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-xl transition-all active:scale-90"
-            title="Log Out"
-          >
-            <LogOut size={20} />
-          </button>
-        </div>
-      </nav>
+      </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-8 py-10">
-        {/* Exam summary */}
-        <div className="mb-12">
-           <div className="bg-slate-900 rounded-3xl p-8 text-white grid grid-cols-1 md:grid-cols-3 gap-8 shadow-2xl relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl -mr-32 -mt-32"></div>
-              
-              <div className="relative">
-                 <h3 className="text-[10px] font-black uppercase text-indigo-400 tracking-widest mb-4 flex items-center gap-2">
-                    <Activity size={14} /> In Progress
-                 </h3>
-                 <p className="text-5xl font-black mb-1">{stats.inProgress}</p>
-                 <p className="text-xs font-bold text-slate-500 uppercase">Started, not yet submitted</p>
-              </div>
-              
-              <div className="relative border-l border-slate-800 pl-8">
-                 <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 flex items-center gap-2">
-                    <BookOpen size={14} /> Assessments
-                 </h3>
-                 <p className="text-5xl font-black mb-1">{stats.total}</p>
-                 <p className="text-xs font-bold text-slate-500 uppercase">Total Published</p>
-              </div>
+      <main className="mx-auto max-w-5xl px-6 py-10">
+        <PageHeader
+          title={name ? `Hello, ${name}` : 'Your exams'}
+          description={now
+            ? `You have ${now} exam${now === 1 ? '' : 's'} you can take now.`
+            : 'Exams you are enrolled in appear here with the times they are open.'}
+          actions={<IconButton icon={RefreshCw} label="Refresh" onClick={fetchExams} />}
+        />
 
-              <div className="relative border-l border-slate-800 pl-8">
-                 <h3 className="text-[10px] font-black uppercase text-emerald-400 tracking-widest mb-4 flex items-center gap-2">
-                    <CheckCircle size={14} /> Completed
-                 </h3>
-                 <p className="text-5xl font-black mb-1 text-emerald-400">{stats.completed}</p>
-                 <p className="text-xs font-bold text-slate-500 uppercase">Submitted</p>
-              </div>
-           </div>
-        </div>
+        <Alert tone="info" icon={Camera} className="mb-8">
+          Each exam uses your camera and microphone. Use a quiet, well-lit room and keep your face in view.
+        </Alert>
 
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Your Exams</h2>
-            <p className="text-slate-500 font-medium text-sm mt-1 italic">Exams you are enrolled in. Each one needs a working camera and microphone.</p>
-          </div>
-          <div className="flex gap-2">
-             <button type="button" onClick={fetchExams} title="Refresh" aria-label="Refresh exams" className="bg-white p-2 rounded-xl border border-slate-100 shadow-sm text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer">
-                <History size={20} />
-              </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="mb-8 bg-red-50 p-4 rounded-xl border border-red-100 flex items-center">
-             <AlertTriangle className="text-red-500 mr-3" />
-             <p className="text-red-800 font-medium">{error}</p>
-          </div>
-        )}
+        {error && <Alert icon={AlertCircle} className="mb-6">{error}</Alert>}
 
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 animate-pulse h-64">
-                <div className="h-4 bg-slate-100 rounded-full w-1/4 mb-6"></div>
-                <div className="h-8 bg-slate-50 rounded-xl w-3/4 mb-4"></div>
-                <div className="h-4 bg-slate-50 rounded-lg w-full mb-2"></div>
-                <div className="h-4 bg-slate-50 rounded-lg w-5/6 mb-12"></div>
-                <div className="h-14 bg-slate-100 rounded-2xl w-full mt-auto"></div>
+          <Card className="divide-y divide-stone-100">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="animate-pulse px-5 py-5">
+                <div className="h-4 w-1/3 rounded bg-stone-200" />
+                <div className="mt-3 h-3 w-2/3 rounded bg-stone-100" />
               </div>
             ))}
-          </div>
+          </Card>
+        ) : sections.length === 0 ? (
+          <Card>
+            <EmptyState icon={BookOpen} title="No exams yet"
+              description="When your instructor adds you to an exam, it will appear here with the time it opens." />
+          </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {exams.length === 0 ? (
-               <div className="col-span-full py-24 text-center text-slate-400 bg-white rounded-[40px] border border-dashed border-slate-200">
-                 <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <BookOpen size={40} className="text-slate-200" />
-                 </div>
-                 <p className="text-xl font-black uppercase tracking-widest leading-none">No exams yet</p>
-                 <p className="text-sm font-medium mt-2">When your instructor enrolls you in an exam, it will appear here.</p>
-               </div>
-            ) : (
-              exams.map(exam => (
-                <div 
-                  key={exam.id} 
-                  className={`bg-white rounded-[32px] p-8 border transition-all duration-500 flex flex-col group relative overflow-hidden ${
-                    isCompleted(exam) 
-                    ? 'border-slate-100 opacity-70 bg-slate-50 grayscale' 
-                    : 'border-slate-100 hover:border-indigo-500 hover:shadow-2xl hover:shadow-indigo-200/50 hover:-translate-y-2'
-                  }`}
-                >
-                  {!isCompleted(exam) && (
-                    <div className="absolute top-0 right-0 px-4 py-1.5 bg-indigo-600 text-white text-[10px] font-black uppercase tracking-widest rounded-bl-2xl opacity-0 group-hover:opacity-100 transition-opacity">
-                      Proctored
-                    </div>
-                  )}
-
-                  <div className="flex justify-between items-start mb-6">
-                     <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.3em] bg-indigo-50 px-3 py-1 rounded-full">
-                        {isCompleted(exam) ? 'Submitted' : exam.status === 'active' ? 'Open' : 'Closed'}
-                     </span>
-                     {isCompleted(exam) && <CheckCircle className="text-emerald-500" size={24} />}
-                  </div>
-                  
-                  <h3 className="text-2xl font-black text-slate-900 mb-3 group-hover:text-indigo-600 transition-colors uppercase leading-none">{exam.title}</h3>
-                  <p className="text-slate-500 text-sm font-medium mb-10 line-clamp-3 leading-relaxed">
-                    {exam.description || 'No description provided.'}
-                  </p>
-                  
-                  <div className="mt-auto space-y-4">
-                    {isCompleted(exam) ? (
-                      <button
-                        onClick={() => setSelectedInspectContestId(exam.id)}
-                        className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-slate-900 hover:bg-indigo-600 text-white flex justify-center items-center gap-2 active:scale-95 shadow-indigo-100"
-                      >
-                        <Trophy size={14} className="text-indigo-400" /> View Results
-                      </button>
-                    ) : exam.status !== 'active' ? (
-                      <div className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest bg-slate-100 text-slate-400 text-center">
-                        Closed by your instructor
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => checkAndStartExam(exam.id)}
-                        className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-md bg-indigo-600 hover:bg-slate-900 text-white flex justify-center items-center gap-3 active:scale-95 group-hover:shadow-indigo-200"
-                      >
-                        {exam.my_status === 'active' ? 'Resume Exam' : 'Start Exam'} <ChevronRight size={16} className="group-hover:translate-x-1 transition-transform" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
+          <div className="space-y-8">
+            {sections.map((s) => (
+              <section key={s.key} aria-labelledby={`sec-${s.key}`}>
+                <h2 id={`sec-${s.key}`} className="mb-2 text-[13px] font-medium text-stone-500">
+                  {s.title} <span className="tabular">({s.items.length})</span>
+                </h2>
+                <Card as="ul" className="divide-y divide-stone-100">
+                  {s.items.map((exam) => (
+                    <ExamRow key={exam.id} exam={exam} starting={startingId === exam.id}
+                      onStart={startExam} onResults={setSelectedInspectContestId} />
+                  ))}
+                </Card>
+              </section>
+            ))}
           </div>
         )}
-
       </main>
 
       {selectedInspectContestId && (
-        <StudentResultInspector 
+        <StudentResultInspector
           contestId={selectedInspectContestId}
           studentId={user?.username || user?.email}
           onClose={() => setSelectedInspectContestId(null)}
